@@ -1,0 +1,29 @@
+{
+  "name": "zenith-wa-games-bot",
+  "version": "1.0.0",
+  "description": "WhatsApp Bot berisi 20 minigame seru & kompetitif",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node scripts/test-gmarokez.js",
+    "test:bridge": "node scripts/test-bridge.js",
+    "test:bridge:live": "node scripts/test-live-bridge.js",
+    "test:ge": "node scripts/test-godeater.js",
+    "audit:ge": "node scripts/audit-godeater.js",
+    "check:len": "node scripts/check-length.js",
+    "test:wa": "node scripts/test-wa-session.js",
+    "test:wa:int": "node scripts/test-wa-integration.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.24",
+    "pino": "^9.14.0",
+    "qrcode-terminal": "^0.12.0"
+  },
+  "overrides": {
+    "libsignal": "6.0.0"
+  },
+  "license": "MIT"
+}

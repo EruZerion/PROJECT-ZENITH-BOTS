@@ -1,0 +1,222 @@
+# 📜 CHANGELOG — Project Zenith Bots
+
+Changelog induk untuk **dua** codebase di workspace ini. Setiap perubahan di
+salah satu atau kedua bot dicatat di sini agar mudah ditelusuri.
+
+| Komponen | Path | Peran |
+|---|---|---|
+| 🤖 **GMARBINI** | `GMARBINI Discord-bot/` | Bot Discord (Zenith Genesis Society [ZGSX]) + **Bridge API** (Flask) |
+| 📱 **GMAROKEZ** | `GMAROKEZ Whatsapp-bot/` | Bot WhatsApp (Baileys) — **konsumen** Bridge API |
+
+### Arsitektur singkat
+
+```
+📱 GMAROKEZ (WhatsApp)  ──HTTP POST──▶  🤖 GMARBINI Bridge API (Flask :8080)
+   .dc-profile / .dc-inventory ...             │
+                                               ▼
+                                        SQLite (player_state)
+                                     SATU-SATUNYA sumber data
+```
+
+> **Mode Read-Only (Opsi A).** Bot WA hanya *membaca* lewat bridge.
+> Tidak ada write balik ke WA, sehingga mustahil terjadi koin ganda.
+> Lihat `GMARBINI Discord-bot/ARCHITECTURE-BRIDGE.md`.
+
+---
+
+## [v1.2.0] — 2026-10-02 · Pyngrok Fallback & Bridge Hardening
+
+### 🤖 GMARBINI (Discord Bot)
+
+**Added**
+- Modul `tunnel_ngrok.py` — provider tunnel ngrok (pyngrok). Karena pyngrok
+  adalah library *in-process* (bukan subprocess), kelas `NgrokProcess` dibuat
+  untuk **meniru antarmuka `subprocess.Popen`** (`poll`/`wait`/`terminate`/
+  `kill`/`stdout`) sehingga `restart_tunnel()`, watchdog, dan health monitor
+  tetap bekerja tanpa perubahan.
+- `tunnel_ngrok_test.py` — 49 unit test (mock pyngrok, tanpa internet).
+- Integrasi `pyngrok` di `keep_alive.py` sebagai fallback otomatis urutan ke-2
+  setelah `cloudflared` (penting untuk container cloud yang tidak punya binary
+  `cloudflared` dan tidak bisa menjalankan `npx`).
+- `TUNNEL.md` — panduan lengkap semua provider tunnel.
+- Deteksi mode cloud di `sync_wa_env()`: bila folder bot WA tidak ada di
+  server, auto-sync dilewati dan hanya mencetak URL untuk disalin manual.
+- Variabel `NGROK_AUTHTOKEN` di `.env.example`.
+- Dependensi `pyngrok` di `requirements.txt`.
+
+**Fixed**
+- Dukungan TLD ngrok free-tier modern `*.ngrok-free.dev` pada
+  `_normalize_url()`. Domain lama `*.ngrok.io` saja **tidak** cukup — ini
+  ditemukan hanya lewat tunnel sungguhan, unit test tetap lulus karena
+  memakai domain tebakan.
+- `_spawn_ngrok()` kini mendeteksi URL instan (tidak lewat stdout), sehingga
+  tidak memunculkan reader/watchdog yang tidak relevan.
+- `_host_matches()` menolak `evil-serveo.com` / `evil-ngrok.io`
+  (wajib `endswith("." + suffix)`, bukan `endswith(suffix)`).
+
+**Security**
+- Sanitasi URL ngrok menolak: skema non-https, domain polos `ngrok.io`,
+  domain penipu yang hanya *mengandung* label, dan `javascript:`.
+- `BRIDGE_SECRET_KEY` diganti dari string berpola mudah ditebak
+  (`SirNaloleZenithBridgeKey2026SecureToken!`) menjadi **64 karakter acak**
+  (`secrets.token_urlsafe(48)`) di kedua `.env`, plus audit
+  `secret_strength()` yang tampil di `/health`.
+- Verifikasi ulang kebijakan Read-Only: `audit_readonly.py` (parse AST
+  `zenith_features.py`) melaporkan **10 command read-only, 0 bocor**.
+- `assert_read_only_policy()` dipanggil saat import — bot **crash saat
+  start** bila ada command tulis yang bocor ke whitelist.
+
+### 📱 GMAROKEZ (WhatsApp Bot)
+
+**Added**
+- `scripts/test-live-bridge.js` — uji end-to-end lewat tunnel publik sungguhan
+  (script npm: `npm run test:bridge:live`).
+- Opsi `rawResponse` di `src/lib/api.js` (backward-compatible) agar client
+  bisa membedakan HTTP 401/403/429/503 dari kegagalan jaringan.
+
+**Fixed**
+- Header `ngrok-skip-browser-warning: true` dikirim pada
+  `src/lib/discordBridge.js`. Tanpa header ini, ngrok Free Tier membalas
+  **halaman peringatan HTML `ERR_NGROK_6024`** (bukan JSON) sehingga seluruh
+  `.dc-*` selalu gagal meski tunnel aktif. Header ini diabaikan oleh
+  Cloudflare/localtunnel, jadi aman untuk semua provider.
+
+---
+
+## [v1.1.0] — 2026-10-02 · Bridge API & Multi-Cloud Deployment
+
+### 🤖 GMARBINI (Discord Bot)
+
+**Added**
+- REST API bridge di `bridge_api.py` — `POST /api/v1/bridge/execute`
+  dan `GET /health`, dilindungi header `x-bridge-token`.
+- `keep_alive.py` — Flask (port 8080, thread terpisah) + health monitor
+  + watchdog + auto-reconnect + auto-sync `.env`.
+- `bridge_server.py` — entry point untuk hosting permanen (bot Discord +
+  Flask dalam satu proses, plus self-health-check anti-sleep).
+- `bridge_env.py` — pemuat `.env` tanpa dependency baru.
+- `bridge_format.py` — konverter Embed/Markdown Discord → WhatsApp.
+- File config multi-cloud: `railway.json`, `render.yaml`, `Dockerfile`,
+  `Procfile`, `.dockerignore`.
+- `DEPLOYMENT.md` — panduan mode lokal vs hosting permanen.
+- `.gitignore` baru (bot Discord sebelumnya tidak punya).
+
+**Fixed**
+- Token Discord dipindahkan dari plaintext `main.py` ke
+  `os.environ["DISCORD_TOKEN"]`.
+- Tidak memakai FastAPI/Uvicorn — `RAM=100` MB + `discord.py` prone OOM;
+  `Flask` yang sudah ada di `requirements.txt` dipakai.
+
+**Changed**
+- Provider tunnel `serveo` dipindah ke urutan **terakhir**: sejak 2025
+  Serveo menolak klien anonim (`BadAuthenticationType`), dan URL-nya
+  membalas `502 Bad Gateway`.
+
+### 📱 GMAROKEZ (WhatsApp Bot)
+
+**Added**
+- `src/lib/discordBridge.js` — HTTP client ke Bridge API memakai
+  `requestJson` bawaan (native fetch, **tanpa axios**).
+- `src/commands/discordBridge.js` — 10 command `.dc-*` + alias `dcz`/`dcg`.
+- Integrasi blok menu *Zenith Gateway* di `src/commands/gmarokez.js`.
+- Variabel `DISCORD_BRIDGE_URL` di `.env` / `.env.example`.
+
+**Fixed**
+- **Bug prefix di chat pribadi**: `handler.js` hanya melepas prefix untuk
+  grup, sehingga `.dc-profile` di PM tidak pernah cocok dengan key
+  `dc-profile`. Sekarang berlaku untuk grup **dan** PM.
+
+---
+
+## [v1.0.0] — Genesis Release
+
+### 🤖 GMARBINI (Discord Bot)
+- Bot Discord ZGSX dengan 77 command: Monster Hunter RPG (hunt/party/contract/
+  deviant), ekonomi (shop/bank/deposit/market), gear & crafting, quest board,
+  pet & simulasi (cafe/fishfarm/garage/gym), achievement 900+ across 12
+  sistem, minigame, dan modul admin (core deployer/sysadmin).
+- Penyimpanan state di SQLite (`zenith_state.sqlite3`) via
+  `zenith_storage.py` (WAL mode + `asyncio.Lock`).
+
+### 📱 GMAROKEZ (WhatsApp Bot)
+- Bot WhatsApp Baileys: 20 minigame kompetitif + God Eater — Fenrir Division
+  (hunt/lobby/party/loadout/crafting), command vibe (roast AI, khodam,
+  red flag, brat), owner menu (stats/broadcast/ban/whois), anti-spam,
+  dan session self-heal.
+
+---
+
+## 📌 Ringkasan Test Saat Ini
+
+| Suite | Lokasi | Jumlah |
+|---|---|---|
+| `bridge_test.py` | GMARBINI | 132 |
+| `tunnel_ngrok_test.py` | GMARBINI | 49 |
+| `tunnel_test.py` | GMARBINI | 42 |
+| `smoke_test.py` | GMARBINI | 29 |
+| `test-bridge.js` | GMAROKEZ | 65 |
+| `test-owner.js` | GMAROKEZ | 67 |
+| `test:bridge:live` | GMAROKEZ | 4 (butuh tunnel aktif) |
+
+**Total 388 test.** Jalankan:
+
+```powershell
+cd "GMARBINI Discord-bot"
+python audit_readonly.py; python bridge_test.py
+python smoke_test.py; python tunnel_test.py; python tunnel_ngrok_test.py
+
+cd "..\GMAROKEZ Whatsapp-bot"
+npm run test:bridge; npm run test; npm run check:len
+node scripts/test-owner.js; npm run test:bridge:live
+```
+
+---
+
+## 📝 Panduan Menulis Entri Baru
+
+1. **Tentukan versi** mengikuti SemVer: naik **minor** bila ada fitur baru,
+   naik *patch* bila hanya perbaikan.
+2. **Tambah blok versi di paling atas**, tepat di bawah judul dan tabel
+   arsitektur — versi terbaru selalu di atas (descending).
+3. **Pisahkan per bot** dengan heading `### 🤖 GMARBINI (Discord Bot)` dan
+   `### 📱 GMAROKEZ (WhatsApp Bot)`. Kalau hanya satu bot yang berubah,
+   tetap sertakan **keduanya** — tulis "—" pada yang tidak berubah agar
+   jelas tidak ada perubahan, bukan lupa dicatat.
+4. **Gunakan label standar**:
+   - `**Added:**` fitur/berkas baru
+   - `**Changed:**` perilaku diubah, backward-compatible
+   - `**Fixed:**` bug diperbaiki
+   - `**Security:**` perubahan terkait keamanan/secret
+   - `**Removed:**` fitur/command dihapus
+5. **Rujuk file konkret** (`src/handler.js`, `bridge_api.py`) supaya mudah
+   ditelusuri.
+6. **Catat keputusan arsitektur** di bagian `Notes` bila ada alasan penting
+   (mis. kenapa `serveo` diturunkan urutannya).
+7. **Perbarui tabel test** bila menambah/menghapus test suite.
+8. Kalau unsure apakah perubahan ini breaking, default ke `**Fixed:**`
+   agar versi tidak naik major.
+
+### Contoh entri
+
+```markdown
+## [v1.3.0] — 2026-10-10 · <Judul Singkat>
+
+### 🤖 GMARBINI (Discord Bot)
+
+**Added**
+- Fungsi `foo()` di `bridge_api.py` untuk ...
+
+**Fixed**
+- Bug di `bar.py` yang menyebabkan ...
+
+**Notes**
+- Guardian `assert_read_only_policy()` diperluas untuk ...
+
+### 📱 GMAROKEZ (WhatsApp Bot)
+
+**Changed**
+- `src/commands/bridge.js` sekarang memakai ...
+
+### 📝 Test
+- `bridge_test.py`: 132 → 138 test
+```
