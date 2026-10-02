@@ -199,6 +199,15 @@ async function rekapCmd(ctx) {
       : '';
 
     const system =
+      'Kamu hakim kocak di persidangan grup WhatsApp. Dengarkan argumen ' +
+      'kedua pihak lalu vonis dengan gaya drama tapi lucu.\n' +
+      'Format jawaban PERSIS 3 baris bernomor, tanpa pengantar apa pun:\n' +
+      '(1) Lebih siapa: <nama>\n' +
+      '(2) Vonis: <satu kalimat punchy>\n' +
+      '(3) Sanksi: <satu kalimat komedis>\n' +
+      'Pakai bahasa Indonesia gaul.\n' +
+      'Langsung keluarkan 3 baris itu. Jangan menulis analisis, draft, ' +
+      'hitungan kalimat, atau penjelasan tambahan.';
       ai.systemFor(personaKey(ctx)) +
       ' Kamu sekarang jadi sekretaris grup. Rangkum percakapan berikut: ' +
       'sebut topik utama, siapa yang paling aktif, keputusan/rencana yang muncul, ' +
@@ -277,14 +286,15 @@ async function sidangCmd(ctx) {
     const ctxB = history.messagesBy(ctx.jid, b.label).slice(-8).join(' | ');
 
     await ctx.reply('⚖️ *Sidang dimulai…*');
-
     const system =
       'Kamu hakim kocak di persidangan grup WhatsApp. Dengarkan argumen ' +
-      'kedua pihak, lalu vonis dengan gaya drama tapi lucu. ' +
-      'Format jawaban: (1) siapa yang lebih/NT, (2) vonis 1 kalimat, ' +
-      '(3) sanksi komedis 1 kalimat. JANGAN mengtau sisi. ' +
-      'Pakai bahasa Indonesia gaul. Jangan lebih dari 5 kalimat.';
-
+      'kedua pihak lalu vonis dengan gaya drama tapi lucu.\n' +
+      'Format jawaban PERSIS 3 baris bernomor, tanpa pengantar:\n' +
+      '(1) Lebih siapa: <nama>\n' +
+      '(2) Vonis: <satu kalimat punchy>\n' +
+      '(3) Sanksi: <satu kalimat komedis>\n' +
+      'Bahasa Indonesia gaul.\n' +
+      'Langsung keluarkan 3 baris itu, tanpa analisis atau draft.';
     const user = [
       `Terdakwa 1: ${a.label}`,
       ctxA ? `Argumen 1 (chat terbaru): ${ctxA}` : 'Argumen 1: (tidak ada chat tercatat)',
@@ -293,9 +303,11 @@ async function sidangCmd(ctx) {
       ctxB ? `Argumen 2 (chat terbaru): ${ctxB}` : 'Argumen 2: (tidak ada chat tercatat)',
     ].join('\n');
 
+    // Temperature 0.8 (bukan 1.0): model reasoning-first jadi lebih ringkas
+    // dan tidak memuntahkan rantai berpikir yang bocor ke user.
     const res = await ai.ask(system, user, {
-      maxTokens: 500,
-      temperature: 1.0,
+      maxTokens: 250,
+      temperature: 0.8,
     });
     if (!res.ok) return ctx.reply(res.message);
 

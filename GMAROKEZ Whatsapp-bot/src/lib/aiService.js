@@ -23,6 +23,17 @@
 
 const { requestJson } = require('./api');
 
+/* OpenRouter - provider utama (pengganti NVIDIA NIM yang balas 403).
+ * Endpoint-nya OpenAI-compatible, jadi bentuk request sama dengan Groq. */
+const OR_URL = 'https://openrouter.ai/api/v1/chat/completions';
+const OR_MODEL = process.env.OPENROUTER_MODEL || 'apodex/apodex-1.1-mini:free';
+const OR_KEY = process.env.OPENROUTER_API_KEY || '';
+/* Header opsional yang disarankan OpenRouter untuk routing/identifikasi. */
+const OR_HEADERS = {
+  'HTTP-Referer': process.env.OPENROUTER_REFERER || 'https://github.com/sir-nalole/gmarokez',
+  'X-Title': 'GMAROKEZ Bot',
+};
+
 const NIM_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 const NIM_MODEL = process.env.NIM_MODEL || 'nvidia/nemotron-3-super-120b-a12b';
 const NIM_KEY = process.env.NIM_API_KEY || '';
@@ -39,6 +50,7 @@ const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
 
 /* Batas waktu & panjang. NIM 120B butuh waktu lebih lama dari flash. */
 const TIMEOUT = {
+  openrouter: 45000,
   nim: 45000,
   groq: 25000,
   gemini: 25000,
@@ -118,6 +130,7 @@ function listPersonas() {
 /** Provider yang punya API key. */
 function availableProviders() {
   const out = [];
+  if (OR_KEY) out.push('OpenRouter');
   if (NIM_KEY) out.push('NVIDIA NIM');
   if (GROQ_KEY) out.push('Groq');
   if (GEMINI_KEY) out.push('Gemini');
@@ -127,6 +140,158 @@ function availableProviders() {
 const isConfigured = () => availableProviders().length > 0;
 
 /* ---------- Panggil tiap provider ---------- */
+
+/**
+ * Bersihkan "Thinking Process" dari balasan model reasoning.
+ *
+ * Model reasoning-first kadang menaruh seluruh_LOCAN of thought di `content`.
+ * Untuk user WhatsApp itu sulit dibaca dan boring. Kita potong bagian awal
+ * dan ambil blok jawaban terakhir (yang biasanya ditandai Draft / Final /
+ * kesimpulan).
+ */
+function stripReasoning(raw) {
+  if (typeof raw !== 'string') return '';
+  const text = raw.trim();
+  if (!text) return '';
+  // Deteksi balasan yang tercemar proses berpikir.
+  const looksDirty = /thinking process|analyze the request|define persona|final review|sentence count|draft the content|analyze the arguments/i.test(text);
+  if (!looksDirty) return text;
+
+  // Penanda jawaban final, dari yang paling kuat.
+  const MARKERS = [
+    /\n\s*(?:\*\*)?draft(?:\s*\d+)?[\s:*-]*/i,
+    /\n\s*(?:\*\*)?(?:jawaban akhir|final answer)[\s:*-]*/i,
+    /\n\s*(?:\*\*)?(?:vonis|putusan)[\s:*-]*/i,
+    /\n\s*(?:\*\*)?(?:ringkasan|kesimpulan)[\s:*-]*/i,
+    /\n\s*(?:\*\*)?hasil[\s:*-]*/i,
+    /\n\s*(?:\*\*)?(?:lebih|menang)[\s:*-]*/i,
+    /\n\s*(?:\*\*)?final selection[\s:*-]*/i,
+  ];
+
+  let best = '';
+  for (const re of MARKERS) {
+    const rx = new RegExp(re.source, 'gi');
+    let m;
+    while ((m = rx.exec(text)) !== null) {
+      const tail = text.slice(m.index + m[0].length).trim();
+      if (tail.length > best.length) best = tail;
+    }
+  }
+
+  // Tanpa penanda: ambil 2 paragraf terakhir.
+  if (!best) {
+    const paras = text.split(/\n\s*\n/).filter((x) => x.trim());
+    best = paras.slice(-2).join('\n\n');
+  }
+
+  // Potong blok self-review di ekor (Final Review, Sentence count, dll).
+  const TAIL_JUNK = [
+    /\n\s*(?:\*\*)?(?:revised draft|final draft|draft v?\d|version \d)/i,
+    /\n\s*\*+\s*check constraints/i,
+    /\n\s*(?:\*\*)?(?:one small tweak|small tweak|i'll keep|input uses|to match)/i,
+    /\n\s*(?:\*\*)?language vibe/i,
+    /\n\s*(?:\*\*)?\d+\.?\s*(?:\*\*)?final review/i,
+    /\n\s*(?:\*\*)?sentence count/i,
+    /\n\s*(?:\*\*)?check(?:\s+the)?\s+(?:format|constraint|length)/i,
+  ];
+  for (const re of TAIL_JUNK) {
+    const cut = best.search(re);
+    if (cut > 0) best = best.slice(0, cut);
+  }
+
+  // Buang 1-2 baris pembuka meta yang bukan isi jawaban.
+  best = best
+    .split('\n')
+    .filter((line, i) => {
+      if (i > 1) return true;
+      const s = line.trim();
+      if (!s || s.length > 60) return true;
+      return !/^(let'?s|ok(ay)?|okay|well|so|now|hmm|alright|here'?s|one small|combine\.|note\:|wait,)/i.test(s);
+    })
+    .join('\n')
+    .trim();
+
+  return best
+    .replace(/^\*+\s*|\s*\*+$/g, '')
+    .replace(/^[-*\d.)\s]+/, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+
+/**
+ * Panggil OpenRouter dengan retry khusus rate limit (HTTP 429).
+ *
+ * Model free tier OpenRouter (_:free) punya kuota sangat kecil (sering
+ * 20 request/menit per IP). Tanpa retry, satu burst command di grup akan
+ * langsung gagal semua. Kita tunggu dengan exponential backoff.
+ *
+ * Retry HANYA untuk 429 (dan network error). 401/403 tidak di-retry
+ * karena itu masalah key, bukan sementara.
+ */
+async function callOpenrouterWithRetry(system, user, opts = {}, attempt = 0) {
+  const maxAttempts = opts.maxRetries ?? 2;
+  if (attempt >= maxAttempts) {
+    return callOpenrouter(system, user, opts);
+  }
+
+  const res = await callOpenrouter(system, user, opts);
+  if (res !== null) return res;
+
+  // callOpenrouter sudah menandai error lewat opts; kalau tidak throw,
+  // kita asumsikan rate limit dan coba lagi.
+  const waitMs = Math.min(8000, 1500 * Math.pow(2, attempt));
+  console.warn(
+    `[ai] openrouter kosong (kemungkinan 429), retry ${attempt + 1}/` +
+    `${maxAttempts} dalam ${waitMs}ms`
+  );
+  await new Promise((r) => setTimeout(r, waitMs));
+  return callOpenrouterWithRetry(system, user, opts, attempt + 1);
+}
+
+async function callOpenrouter(system, user, opts = {}) {
+  // PENTING: model apodex adalah reasoning-first. Ia menghabiskan banyak token
+  // untuk "Thinking Process" sebelum menjawab. Kalau max_tokens kecil,
+  // `content` jadi null (finish_reason = "length") padahal request-nya 200.
+  // Solusi: max_tokens dilebihkan + reasoning effort dikecilkan.
+  const effort = process.env.OPENROUTER_REASONING || 'none';
+  const maxTokens = (opts.maxTokens || MAX_TOKENS_DEFAULT) + 1000;
+
+  const body = {
+    model: OR_MODEL,
+    temperature: opts.temperature ?? 0.9,
+    max_tokens: maxTokens,
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: user },
+    ],
+  };
+
+  // `reasoning` hanya didukung sebagian model; kirim hanya bila disetel.
+  if (effort && effort !== 'none') {
+    body.reasoning = { effort };
+  }
+
+  const data = await requestJson(OR_URL, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${OR_KEY}`, ...OR_HEADERS },
+    timeout: opts.timeout || TIMEOUT.openrouter,
+    retries: 0,
+    body,
+  });
+
+  const msg = data?.choices?.[0]?.message;
+  const text = stripReasoning(msg?.content) ||
+    stripReasoning(msg?.reasoning) ||
+    (typeof msg?.content === 'string' ? msg.content.trim() : '');
+  if (text) return text;
+  // finish_reason "length" = token habis, bukan key salah.
+  const reason = data?.choices?.[0]?.finish_reason;
+  if (reason === 'length') {
+    throw new Error('token habis saat berpikir; turunkan OPENROUTER_REASONING=none');
+  }
+  return null;
+}
 
 async function callNim(system, user, opts = {}) {
   const data = await requestJson(NIM_URL, {
@@ -212,15 +377,16 @@ async function ask(systemPrompt, userPrompt, opts = {}) {
   const chain = [];
 
   // Kalau prefer diisi, pakai provider itu lebih dulu.
-  if (opts.prefer === 'gemini') chain.push(callGemini, callGroq, callNim);
-  else if (opts.prefer === 'groq') chain.push(callGroq, callNim, callGemini);
-  else if (opts.prefer === 'nim') chain.push(callNim, callGroq, callGemini);
-  else chain.push(callNim, callGroq, callGemini);
+  if (opts.prefer === 'gemini') chain.push(callGemini, callGroq, callOpenrouterWithRetry, callNim);
+  else if (opts.prefer === 'groq') chain.push(callGroq, callOpenrouterWithRetry, callNim, callGemini);
+  else if (opts.prefer === 'nim') chain.push(callNim, callOpenrouterWithRetry, callGroq, callGemini);
+  else chain.push(callOpenrouterWithRetry, callNim, callGroq, callGemini);
 
   const errors = [];
 
   for (const fn of chain) {
     // Skip provider yang tidak punya key.
+    if ((fn === callOpenrouter || fn === callOpenrouterWithRetry) && !OR_KEY) continue;
     if (fn === callNim && !NIM_KEY) continue;
     if (fn === callGroq && !GROQ_KEY) continue;
     if (fn === callGemini && !GEMINI_KEY) continue;
@@ -228,7 +394,10 @@ async function ask(systemPrompt, userPrompt, opts = {}) {
     try {
       const text = await fn(system, user, opts);
       if (text && text.trim()) {
-        const name = fn === callNim ? 'Nemotron (NVIDIA NIM)'
+        const name =
+          (fn === callOpenrouter || fn === callOpenrouterWithRetry)
+            ? `OpenRouter/${OR_MODEL}`
+          : fn === callNim ? `Nemotron (NVIDIA NIM)`
           : fn === callGroq ? `Groq/${GROQ_MODEL}`
             : `Gemini/${process.env.GEMINI_MODEL || 'gemini-2.0-flash'}`;
         // Sertakan errors supaya caller bisa tahu provider sebelumnya gagal.
@@ -237,7 +406,9 @@ async function ask(systemPrompt, userPrompt, opts = {}) {
       errors.push('balasan kosong');
     } catch (err) {
       // Jangan log API key.
-      const msg = String(err.message || '').replace(/nvapi-[A-Za-z0-9_-]+/g, '***');
+      const msg = String(err.message || '')
+        .replace(/nvapi-[A-Za-z0-9_-]+/g, '***')
+        .replace(/sk-or-v1-[A-Za-z0-9]+/g, '***');
       errors.push(msg.slice(0, 80));
       console.warn('[ai] provider gagal:', msg.slice(0, 80));
     }
@@ -270,4 +441,6 @@ module.exports = {
   DEFAULT_PERSONA,
   NIM_MODEL,
   GROQ_MODEL,
+  OR_MODEL,
+  OPENROUTER_URL: OR_URL,
 };

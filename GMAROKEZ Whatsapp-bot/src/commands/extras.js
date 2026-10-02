@@ -14,6 +14,7 @@
  */
 
 const sticker = require('../lib/sticker');
+const { downloadImage } = require('../lib/media');
 const couple = require('../lib/couple');
 const state = require('../lib/state');
 const simiDB = require('../data/simiResponses');
@@ -79,7 +80,7 @@ async function stickerCmd(ctx) {
     }
 
     await ctx.reply('⏳ Bikin stiker...');
-    const buffer = await sticker.toSticker(await ctx.msg.download());
+    const buffer = await sticker.toSticker(await downloadImage(ctx.msg));
     await sendSticker(ctx, buffer);
   } catch (err) {
     console.error('[sticker] error:', err.message);
@@ -115,7 +116,7 @@ async function stikerCmd(ctx) {
     }
 
     await ctx.reply('⏳ Bikin stiker watermark...');
-    const buffer = await sticker.toSticker(await ctx.msg.download(), {
+    const buffer = await sticker.toSticker(await downloadImage(ctx.msg), {
       topText: top,
       bottomText: bottom,
     });
