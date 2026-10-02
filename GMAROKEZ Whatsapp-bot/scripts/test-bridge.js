@@ -195,9 +195,17 @@ function startServer() {
   ok('menu memuat dc-profile', menu.includes('dc-profile'));
   ok('menu memuat dc-cmd', menu.includes('dc-cmd'));
   ok('menu memuat credit Project Zenith', menu.includes('Project Zenith'));
-  ok('menu tetap di dalam frame()', menu.includes('MENU'));
-  ok('menu tidak ERROR', !menu.includes('❌'));
-  ok('panjang menu < 3800', menu.length < 3800, String(menu.length));
+  // Dulu: menu.includes('MENU') dari frame('MENU', ...).
+  // Sekarang header-nya dekoratif, jadi yang dicek adalah strukturnya.
+  ok('menu punya header dekoratif', menu.includes('G M A R O K E Z  B O T'));
+  ok('menu punya kotak kategori', /╭━━━/.test(menu));
+  // Dulu: !menu.includes('❌') sebagai deteksi error.
+  // Sekarang ❌ dipakai sebagai emoji .tic (tic tac toe), jadi meaningless.
+  // Deteksi error yang benar: cek pesan error dari bridge, bukan emoji.
+  ok('menu tidak funded ERROR', !menu.includes('undefined') && !menu.includes('[object'),
+    menu.split('\n').find((l) => l.includes('undefined') || l.includes('[object')) || '');
+  ok('semua pesan menu < 3800', out.every((x) => x.length < 3800),
+    'total ' + menu.length + ' dalam ' + out.length + ' pesan');
 
   const { stripPrefix } = require('../src/handler');
   ok('prefix . dibuang di chat pribadi', stripPrefix('.dc-profile', '.') === 'dc-profile');

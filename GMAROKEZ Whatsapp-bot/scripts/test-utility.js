@@ -320,14 +320,18 @@ function reset() {
   reset();
   await commands.menu(makeCtx('menu', { name: 'T' }));
   const menu = out.join('\n');
-  ok('menu punya GROUP INTERACTION', menu.includes('GROUP INTERACTION & UTILITY'));
+  ok('menu punya GROUP & COMMUNITY', menu.includes('GROUP & COMMUNITY'));
   ok('menu sebut sound', menu.includes('sound'));
   ok('menu sebut gossip', menu.includes('gossip'));
   ok('menu sebut mabar', menu.includes('mabar'));
   ok('menu sebut splitbill', menu.includes('splitbill'));
   ok('menu sebut qc', menu.includes('qc'));
   ok('menu sebut piket', menu.includes('piket'));
-  ok('menu < 3800', menu.length < 3800, String(menu.length));
+  // Menu dipecah jadi beberapa pesan; cek tiap pesan, bukan total.
+  ok('semua pesan menu < 3800', out.every((x) => x.length < 3800),
+    'total ' + menu.length + ' dalam ' + out.length + ' pesan: '
+    + out.map((x) => x.length).join(', '));
+  ok('menu jadi > 1 pesan', out.length > 1, String(out.length));
   console.log('\n=== 12. ISOLASI DARI GAME ===');
   // Fitur utility tidak boleh menyentuh koin/poin/RPG.
   const state = require('../src/lib/state');

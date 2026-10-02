@@ -255,7 +255,9 @@ function makeCtx(text, opts = {}) {
   ok('menu sebut reminder', mtxt.includes('reminder'));
   ok('menu sebut ronda', mtxt.includes('ronda'));
   ok('menu sebut pasangan', mtxt.includes('pasangan'));
-  ok('menu < 3800 karakter', mtxt.length < 3800, String(mtxt.length));
+  // Menu dipecah jadi beberapa pesan; cek tiap pesan.
+  ok('semua pesan menu < 3800', out.every((x) => x.length < 3800),
+    'total ' + mtxt.length + ' dalam ' + out.length + ' pesan');
   ok('menu tak punya dc-quest (write command)', !mtxt.includes('dc-quest'));
   ok('menu tak punya dc-hunt', !mtxt.includes('dc-hunt'));
   ok('menu tak punya dc-roll', !mtxt.includes('dc-roll'));

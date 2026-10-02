@@ -13,6 +13,12 @@ const extras = require('./extras');
 const aiCmds = require('./ai');
 const utility = require('./utility');
 const song = require('./song');
+const groupAdmin = require('./groupAdmin');
+const smartHooks = require('./smartHooks');
+const gameHub = require('./gameHub');
+const media = require('./media');
+const lookup = require('./lookup');
+const groupTools = require('./groupTools');
 const { BRAND } = require('../lib/gmarokezData');
 
 const tag = (jid) => `@${jid.replace(/@.*$/, '')}`;
@@ -28,6 +34,12 @@ module.exports = {
   ...aiCmds,
   ...utility,
   ...song,
+  ...media,
+  ...groupAdmin,
+  ...smartHooks,
+  ...gameHub,
+  ...groupTools,
+  ...lookup,
   BRIDGE_ALIAS: discordBridge.BRIDGE_ALIAS,
   // alias tambahan supaya perintah RPG lebih mudah diingat
   aragami: godeater.aragamiCmd,

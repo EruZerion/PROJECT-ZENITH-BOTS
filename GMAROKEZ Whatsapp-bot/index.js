@@ -27,6 +27,10 @@ const state = require('./src/lib/state');
 const { TtlMapCache, MessageStore, SessionRepair } = require('./src/lib/waSession');
 // (3) buffer chat grup 3 jam, hanya di RAM — untuk fitur .rekap / .sidang / .cekhalu
 const chatHistory = require('./src/lib/chatHistory');
+const scheduler = require('./src/lib/scheduler');
+const groupAdmin = require('./src/commands/groupAdmin');
+const groupTools = require('./src/commands/groupTools');
+const smartHooks = require('./src/listeners/hooks');
 
 /* ============================================================
  *  DECRYPT SELF-HEAL
@@ -194,6 +198,51 @@ async function start() {
           }
         } catch (_) { /* history tidak boleh ganggu handler */ }
 
+        // (4) .antilink: hapus pesan link grup (harus SEBELUM handleMessage
+        //     supaya command tetap jalan meski bot bukan admin).
+        try { await groupAdmin.handleMessage(sock, msg); } catch (_) {}
+
+        // (5) Auto-un-AFK: kalau pengirim sedang AFK, lepas statusnya.
+        try {
+          const sender = msg.key.participant;
+          const chat = msg.key.remoteJid;
+          if (sender && groupTools._getAfkKey(sender, chat)) {
+            groupTools._clearAfkKey(sender, chat);
+            await sock.sendMessage(chat, {
+              text: '\u{1F44B} Selamat datang kembali! Status AFK kamu sudah dilepas.',
+              mentions: [sender],
+            });
+          }
+        } catch (_) {}
+
+        // (6) Someone yang AFK tapi di-tag member lain -> bot jawab otomatis.
+        try {
+          const sender = msg.key.participant;
+          const chat = msg.key.remoteJid;
+          const mm = msg.message || {};
+          const info = mm.extendedTextMessage && mm.extendedTextMessage.contextInfo;
+          const mentioned = (info && info.mentionedJid) || [];
+          if (sender && chat && mentioned.length) {
+            for (const target of mentioned) {
+              const afk = groupTools._getAfkKey(target, chat);
+              if (afk) {
+                const txt = 'U0001F4A4 *' + (target.split('@')[0])
+                  + '* sedang AFK'
+                  + (afk.reason ? '\nAlasan: _' + afk.reason + '_' : '')
+                  + '\nSejak: ' + groupTools._sinceText(afk.since);
+                await sock.sendMessage(chat, { text: txt, mentions: [target] });
+                break;
+              }
+            }
+          }
+        } catch (_) {}
+
+        // Listener background: cache pesan, mention owner, link embed,
+        // badword, auto-sticker, voice note.
+        try {
+          await smartHooks.onUpsert(sock, msg);
+        } catch (_) { /* listener tidak boleh ganggu handler */ }
+
         await handleMessage(sock, msg);
       } catch (err) {
         console.error('[error] gagal memproses pesan:', err.message);
@@ -201,13 +250,31 @@ async function start() {
     }
   });
 
+  // .welcomer memakai box dekoratif + teks yang bisa dikustom.
+  // Pemulihan pesan yang dihapus (Delete for Everyone).
+  sock.ev.on('messages.update', async (updates) => {
+    if (!Array.isArray(updates)) return;
+    for (const u of updates) {
+      try { await smartHooks.handleRevoke(sock, u); } catch (_) {}
+    }
+  });
+
   sock.ev.on('group-participants.update', async (ev) => {
+    try {
+      await groupAdmin.handleParticipantUpdate(sock, ev);
+    } catch (err) {
+      console.warn('[welcomer] error:', err.message);
+    }
     if (ev.action === 'add' && ev.participants.length) {
       await sock.sendMessage(ev.id, {
         text: `👋 Selamat datang, *${ev.participants[0].split('@')[0]}*!\nKetik *help* untuk melihat 20 game yang tersedia 🎮`,
       });
     }
   });
+
+  // Pengingat piket tiap pagi 07:00 WIB.
+  const sched = scheduler.start(sock);
+  if (!sched.ok) console.warn('[scheduler] tidak aktif:', sched.reason);
 
   return sock;
 }

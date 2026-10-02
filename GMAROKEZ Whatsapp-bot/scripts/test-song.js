@@ -290,7 +290,9 @@ section('9. COMMAND (validasi input)');
   await commands.menu(t2.ctx);
   ok('menu punya blok MUSIK', t2.out.join('\n').includes('MUSIK & INFO LAGU'));
   ok('menu sebut song', t2.out.join('\n').includes('song'));
-  ok('menu < 3800', t2.out.join('\n').length < 3800, String(t2.out.join('\n').length));
+  // Menu dipecah jadi beberapa pesan; cek tiap pesan.
+  ok('semua pesan menu < 3800', t2.out.every((x) => x.length < 3800),
+    'total ' + t2.out.join('\n').length + ' dalam ' + t2.out.length + ' pesan');
 
   section('12. ATURAN: TIDAK ADA UNDUHAN AUDIO');
   const fs = require('fs');

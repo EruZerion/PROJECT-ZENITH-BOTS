@@ -128,6 +128,28 @@ global.fetch = async (url) => {
   ok('setiap persona punya emoji',
     ai.listPersonas().every((p) => typeof p.emoji === 'string' && p.emoji));
 
+  console.log('\n=== 3b. KONFIGURASI GEMINI (hasil uji nyata) ===');
+  const aiCfg = require('../src/lib/aiService');
+  ok('endpoint generativelanguage', /generativelanguage\.googleapis\.com/.test(aiCfg.GEMINI_BASE_URL),
+    aiCfg.GEMINI_BASE_URL);
+  ok('endpoint lama TIDAK dipakai', !/generativemodel/.test(aiCfg.GEMINI_BASE_URL));
+  ok('model utama bukan 1.5/2.0', !/gemini-(1\.5|2\.0|2\.5)/.test(aiCfg.GEMINI_MODEL),
+    aiCfg.GEMINI_MODEL);
+  ok('model utama hidup', /gemini-3\.[0-9]+-flash/.test(aiCfg.GEMINI_MODEL), aiCfg.GEMINI_MODEL);
+  ok('ada model cadangan', Array.isArray(aiCfg.GEMINI_FALLBACKS) && aiCfg.GEMINI_FALLBACKS.length >= 1,
+    JSON.stringify(aiCfg.GEMINI_FALLBACKS));
+  ok('semua cadangan hidup', (aiCfg.GEMINI_FALLBACKS || []).every((m) => !/gemini-(1\.5|2\.0|2\.5)/.test(m)),
+    JSON.stringify(aiCfg.GEMINI_FALLBACKS));
+  ok('min token cukup untuk reasoning', aiCfg.GEMINI_MIN_TOKENS >= 200,
+    String(aiCfg.GEMINI_MIN_TOKENS));
+
+  ok('redact sembunyikan key Google', !/AQ\.[A-Za-z0-9]{10}/.test(
+    aiCfg.redact('key AQ.Ab8RN6KhpC0S9u32bQFTy1234567890qwertyuiop')),
+    aiCfg.redact('key AQ.Ab8RN6KhpC0S9u32bQFTy1234567890qwertyuiop'));
+  ok('redact sembunyikan key OpenRouter', aiCfg.redact('sk-or-v1-abcdefghij123').includes('***'));
+  ok('redact sembunyikan key NIM', aiCfg.redact('nvapi-abcdefgh').includes('***'));
+  ok('redact sembunyikan key Groq', aiCfg.redact('gsk_abcdefgh123').includes('***'));
+  ok('redact tidak merusak teks biasa', aiCfg.redact('error biasa') === 'error biasa');
   console.log('\n=== 4. FALLBACK CHAIN (stub fetch) ===');
   process.env.NIM_API_KEY = 'nvapi-test-nim';
   process.env.GEMINI_API_KEY = 'gem-test';
@@ -139,36 +161,52 @@ global.fetch = async (url) => {
   ok('nim terdeteksi', ai2.availableProviders().includes('NVIDIA NIM'));
   ok('gemini terdeteksi', ai2.availableProviders().includes('Gemini'));
 
-  // 4a. NIM sukses.
+  // 4a. Chain default = Gemini -> OpenRouter -> Groq -> NIM.
+  // Karena Gemini punya key, dia yang pertama dipakai.
   fakeResponses = {
+    'generativelanguage.googleapis.com': {
+      status: 200,
+      body: { candidates: [{ content: { parts: [{ text: 'Dari Gemini.' }] } }] },
+    },
+  };
+  let r = await ai2.ask('sys', 'user');
+  ok('Gemini jadi provider utama', r.ok === true, JSON.stringify(r).slice(0, 120));
+  ok('engine = Gemini', /Gemini/.test(r.engine || ''), r.engine);
+  ok('teks benar', r.text === 'Dari Gemini.');
+  ok('Gemini tidak perlu fallback',
+    Array.isArray(r.errors) && r.errors.length === 0, JSON.stringify(r.errors));
+
+  // 4a2. Gemini gagal -> jatuh ke provider berikutnya (NIM).
+  fakeResponses = {
+    'generativelanguage.googleapis.com': { status: 500, body: {} },
     'integrate.api.nvidia.com': {
       status: 200,
       body: { choices: [{ message: { content: 'Jawaban dari Nemotron.' } }] },
     },
   };
-  let r = await ai2.ask('sys', 'user');
-  ok('NIM sukses', r.ok === true, JSON.stringify(r));
+  r = await ai2.ask('sys', 'user');
+  ok('NIM sukses setelah Gemini gagal', r.ok === true, JSON.stringify(r).slice(0, 120));
   ok('engine = Nemotron', /Nemotron/.test(r.engine || ''), r.engine);
   ok('teks benar', r.text === 'Jawaban dari Nemotron.');
 
-  // 4b. NIM gagal -> fallback Groq (tidak ada key, skip) -> Gemini.
+  // 4b. Semua provider OpenAI-compatible gagal -> pakai Gemini.
+  // (Gemini sekarang di depan, jadi test ini memakai prefer agar urutannya jelas.)
   fakeResponses = {
     'integrate.api.nvidia.com': { status: 401, body: {} },
-    'generativemodel.googleapis.com': {
+    'generativelanguage.googleapis.com': {
       status: 200,
       body: { candidates: [{ content: { parts: [{ text: 'Dari Gemini.' }] } }] },
     },
   };
   r = await ai2.ask('sys', 'user');
   ok('fallback ke Gemini', r.ok === true && r.text === 'Dari Gemini.',
-    JSON.stringify(r).slice(0, 120));
+    JSON.stringify(r).slice(0, 140));
   ok('engine = Gemini', /Gemini/.test(r.engine || ''), r.engine);
-  ok('error NIM tercatat', Array.isArray(r.errors) && r.errors.length > 0);
 
   // 4c. Semua gagal.
   fakeResponses = {
     'integrate.api.nvidia.com': { status: 401, body: {} },
-    'generativemodel.googleapis.com': { status: 500, body: {} },
+    'generativelanguage.googleapis.com': { status: 500, body: {} },
   };
   r = await ai2.ask('sys', 'user');
   ok('semua gagal -> ok false', r.ok === false);

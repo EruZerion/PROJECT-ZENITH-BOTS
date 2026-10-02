@@ -23,6 +23,7 @@ const path = require('path');
 
 const state = require('../lib/state');
 const quote = require('../lib/quote');
+const scheduler = require('../lib/scheduler');
 const { num } = require('../lib/format');
 const { BRAND } = require('../lib/gmarokezData');
 
@@ -671,6 +672,59 @@ async function piketCmd(ctx) {
       return ctx.reply(
         `✅ *${tags}* ${verb} piket *${day}*.\n\n` +
           (list.length ? 'Piket ' + day + ':\n' + list.join('\n') : `Piket ${day}: kosong`)
+      );
+    }
+
+    // .piket remind on/off/test - pengingat otomatis tiap pagi 07:00 WIB.
+    if (sub === 'remind') {
+      const mode = String(args[1] || '').toLowerCase();
+      const on = mode === 'on' || mode === 'aktif';
+      const off = mode === 'off' || mode === 'mati';
+      const test = mode === 'test';
+
+      if (on || off) {
+        g.piketRemind = on;
+        g.piketLastSent = null;
+        state.save();
+
+        if (on) {
+          const st = scheduler.status();
+          const b = ['⏰ *Pengingat piket DINYALAKAN.*'];
+          b.push('Bot akan mengirim pengingat tiap pagi *07:00 WIB*.');
+          b.push('');
+          b.push('Status scheduler: '
+            + (st.active ? '🟢 aktif' : '⚠️ belum jalan (node-cron bermasalah)'));
+          b.push('Ekspresi cron: ' + (st.expr || '-'));
+          b.push('');
+          b.push('_Matikan lagi dengan `.piket remind off`_');
+          return ctx.reply(b.join('\n'));
+        }
+
+        return ctx.reply(
+          '🔕 *Pengingat piket dimatikan.*\n'
+          + '_Kirim `.piket remind on` untuk menyalakan lagi._'
+        );
+      }
+
+      if (test) {
+        const n = await scheduler.runNow(ctx.sock);
+        return ctx.reply(n > 0
+          ? '✅ *Uji coba terkirim* ke ' + n + ' grup.\n'
+            + '_Pesan asli tetap terkirim besok 07:00 WIB._'
+          : '⚠️ *Tidak ada yang terkirim.*\nCek:\n'
+            + '1) Sudah ada orang di piket hari ini?\n'
+            + '2) Pengingat sudah dinyalakan (`.piket remind on`)?');
+      }
+
+      const st = scheduler.status();
+      return ctx.reply(
+        '⏰ *Status pengingat piket*\n\n'
+        + 'Status    : ' + (st.active ? '🟢 AKTIF' : '🔴 MATI') + '\n'
+        + 'Jadwal    : 07:00 WIB setiap hari\n'
+        + 'node-cron : ' + (st.available ? 'terpasang' : 'BELUM terpasang') + '\n'
+        + 'Ekspresi  : ' + (st.expr || '-') + '\n\n'
+        + 'Nyalakan : `.piket remind on`\n'
+        + 'Uji coba : `.piket remind test`'
       );
     }
 

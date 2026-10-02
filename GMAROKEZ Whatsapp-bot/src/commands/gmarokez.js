@@ -42,6 +42,83 @@ function frame(title, body, sub = '') {
   return [header(title, sub), body, footer()].join('\n\n');
 }
 
+/** Batas aman 1 pesan WhatsApp. */
+const MENU_LIMIT = 3700;
+
+/**
+ * Pecah isi menu jadi beberapa pesan pada batas kategori.
+ *
+ * Menu GMAROKEZ terus bertambah (sekarang 11 kategori), dan WhatsApp
+ * membatasi satu pesan sekitar 3800 karakter. Daripada memangkas
+ * deskripsi command sampai tidak berguna lagi, menu dipecah:
+ * bagian 1 = header + sapaan + kategori separuh pertama,
+ * bagian 2 = sisanya + footer.
+ *
+ * @returns {string[]} 1 elemen = muat 1 pesan, lebih dari 1 = pecah.
+ */
+function splitMenu(blocks, limit) {
+  const max = limit || MENU_LIMIT;
+  const out = [];
+  let cur = [];
+  let len = 0;
+
+  for (const b of blocks) {
+    const size = b.length + 2;
+    // Boleh pecah kalau isi saat ini sudah berisi sesuatu.
+    if (len + size > max && cur.length > 0) {
+      out.push(cur.join("\n\n"));
+      cur = [];
+      len = 0;
+    }
+    cur.push(b);
+    len += size;
+  }
+  if (cur.length) out.push(cur.join("\n\n"));
+  return out;
+}
+
+/** Footer menu (selalu di bagian terakhir). */
+const FOOTER = [
+  '╭━━━━━━━━━━━━━━━━━━━━━━╮',
+  '  Ketik *.terms* untuk membaca S&K',
+  '  ' + CREDIT,
+  '╰━━━━━━━━━━━━━━━━━━━━━━╯',
+].join('\n');
+
+/** Pecah daftar kategori jadi blok terpisah (kotak + catatannya). */
+function catBlocks(cats) {
+  return cats.map((cat) => box([cat]));
+}
+
+/**
+ * Kotak dekoratif untuk menu.
+ *
+ *   ╭━━━ 🎮 *HUB GAMES* ━━━╮
+ *    ├ ⚔️ *.suit* — suit duel
+ *    ╰ 🎳 *.bowling* — bowling
+ *
+ * Baris terakhir memakai ╰ (bukan ├) supaya ujung kotak terlihat rapi.
+ * `cats` = [{ title, items: string[], note?: string }].
+ */
+function box(cats) {
+  const out = [];
+  for (const cat of cats) {
+    const items = (cat.items || []).filter(Boolean);
+    if (!items.length) continue;
+
+    out.push("╭━━━ " + cat.title + " ━━━╮");
+    items.forEach((line, i) => {
+      out.push((i === items.length - 1 ? " ╰ " : " ├ ") + line);
+    });
+    out.push("╰━━━━━━━━━━━━━━━━━━━━━━━━");
+    // Catatan kategori (mis. credit bridge) ditaruh tepat di bawah kotaknya.
+    if (cat.note) out.push(cat.note);
+    out.push("");
+  }
+  while (out.length && out[out.length - 1] === "") out.pop();
+  return out.join("\n");
+}
+
 /* ============================================================
  *  BRANDING & INFO
  * ============================================================ */
@@ -67,108 +144,181 @@ const OWNER_SECRET = [
   '• *ban* / *unban* — blacklist',
 ].join('\n');
 
-const menu = (ctx) => {
+const menu = async (ctx) => {
   const isBoss = isOwnerMsg(ctx);
+  const geminiOn = aiProviders().includes('Gemini');
 
-  const body = [
-    isBoss ? OWNER_VIP : '',
-    '',
-    '*HUB GAMES*',
-    '• *suit* — suit duel 1v1',
-    '• *dadu* — lempar dadu + betting',
-    '• *koin* — coin flip + streak',
-    '• *slot* — mesin jackpot',
-    '• *tebak* — tebak angka 1-100',
-    '• *matematika* — duel hitung cepat',
-    '• *tic* — tic tac toe',
-    '• *hangman* — tebak kata',
-    '• *anagram* — susun kata',
-    '• *memory* — memory card',
-    '• *kuis* — kuis pengetahuan',
-    '• *truthdare* — truth or dare',
-    '• *familyfeud* — family feud',
-    '• *siapa* — tebak tokoh',
-    '• *balapan* — balapan kecepatan',
-    '• *undian* — undian / give away',
-    '• *bowling* — bowling 10 frame',
-    '',
-    '*GOD EATER — FENRIR DIVISION*',
-    '• *counter* — meja resepsionis Fenrir',
-    '• *hunt* <aragami> — sortie battle',
-    '• *lobby* create/join/leave — co-op 4 player',
-    '• *party* add/remove <npc> — partner Lindow/Alisa/Soma',
-    '• *norn* — terminal NORN (profil lengkap)',
-    '• *aragami* [nama] — database kelemahan',
-    '• *craft* <nama> — rakit God Arc',
-    '• *loadout* <blade/gun/shield> — pasang senjata',
-    '• *inv* — Supply Depot',
-    '• *rest* / *canteen* — pulihkan Field Energy',
-    '• *supply* — jatah harian Fenrir',
-    '• *train* — simulasi VR Anagura',
-    '',
-    '*🎵 MUSIK & INFO LAGU*',
-    '• *song* <judul> — info lagu: album, tahun, lirik, link',
-    '',
-    '*📢 GROUP INTERACTION & UTILITY*',
-    '• *sound* <nama> — kirim VN meme soundboard',
-    '• *listsound* — daftar suara yang tersedia',
-    '• *gossip* @target <pesan> — kirim pesan anonim',
-    '• *mabar* <game> <slot> — buat lobby mabar, *join* ikut',
-    '• *splitbill* <total> <tag> — hitung patungan nongkrong',
-    '• *qc* — ubah reply chat jadi gambar quote',
-    '• *piket* — jadwal piket mingguan grup',
-    '',
-    '*🤖 AI LAB (NVIDIA NIM)*',
-    '• *ai* / *ask* <teks> — chat AI (persona aktif)',
-    '• *aimode* <mode> — ganti persona AI (grup: owner)',
-    '• *rekap* [n] — ringkas chat grup (grup only)',
-    '• *sidang* @a @b — sidang kocak 2 member (grup)',
-    '• *cekhalu* @user — analisis gaya chat (grup)',
-    '• *translate* <teks> — translate & decode slang',
-    '_Persona: default · tsundere · bapack · gamer · intel_',
-    '_Chat grup disimpan 3 jam di RAM, hanya untuk rekap._',
-    '',
-    '*CREATOR TOOLS*',
-    '• *sticker* / *s* — gambar jadi stiker WebP',
-    '• *stiker* <atas> | <bawah> — stiker watermark',
-    '• *reminder* <waktu> <pesan> — pengingat grup',
-    '• *ronda* <pesan> — tag semua anggota (grup)',
-    '• *simi* <pesan> — chatbot kocak',
-    '• *pasangan* <A> & <B> — hitung weton & jodoh',
-    '• *bridge* — status koneksi Discord cloud',
-    '',
-    '*🌌 ZENITH GATEWAY — DISCORD CLOUD BRIDGE*',
-    '• *dc-profile* — kartu citizen ZGSX',
-    '• *dc-inventory* — tas & resource',
-    '• *dc-bank* — saldo dompet vs bank',
-    '• *dc-shop* — daftar item toko',
-    '• *dc-lb* — leaderboard hunter',
-    '• *dc-cmd* — menu lengkap GMARBINI',
-    '_GMAROKEZ ⇄ GMARBINI • Project Zenith_',
-    '',
-    '*VIBE & UTILITAS*',
-    '• *cekkhodam* <nama> — aura khodam',
-    '• *roastwa* <target> — roasting AI',
-    '• *redflag* <nama> — cek red flag',
-    '• *brat* <teks> — stiker brat',
-    '• *rate* <nama> — rate 0-10',
-    '• *ciuman* <nama> — ciuman virtual',
-    '• *cake* <nama> — kue + ucapan',
-    '• *owner* — profil pembuat',
-    '• *info* — status bot',
-    '• *terms* / *sk* — Syarat & Ketentuan',
-    '',
-    TERMS_REF,
-    isBoss ? OWNER_SECRET : '',
-  ]
-    .filter((v, i, arr) => !(v === '' && arr[i - 1] === ''))
-    .join('\n');
+  const head = [
+    '╭━━━━━━━━━━━━━━━━━━━━━━╮',
+    '  🌟 *G M A R O K E Z  B O T* 🌟',
+    '╰━━━━━━━━━━━━━━━━━━━━━━╯',
+  ].join('\n');
 
-  const sub = isBoss
-    ? 'Salam, Creator ' + OFFICIAL_NAME + '. Semua nyala, tidak ada yang kacau.'
-    : 'hai ' + ctx.name + ', mau ngerjain apa hari ini?';
+  // Owner dapat VIP Protocol + secret menu (dihapus saat refactor box,
+  // sekarang dipulihkan).
+  const greet = isBoss
+    ? OWNER_VIP + "\n👋 Halo, *Creator " + OFFICIAL_NAME + "*!\n_Sistem aktif 100%, tidak ada yang kacau._"
+    : '👋 Halo, *' + ctx.name + '*!\n_Ada yang bisa dibantu untuk diproses hari ini?_';
 
-  return ctx.reply(frame('MENU', body, sub));
+  const personaNote = geminiOn
+    ? '🤖 _Gemini AI Studio aktif_\n_Persona: default · tsundere · bapack · gamer · intel_\n_Log chat grup: RAM, 3 jam, hanya untuk .rekap_'
+    : '_Persona: default · tsundere · bapack · gamer · intel_';
+
+  const cats = [
+    {
+      title: "🎮 *HUB GAMES*",
+      items: [
+        "⚔️ *.suit* — suit duel 1v1",
+        "🎲 *.dadu* — lempar dadu + betting",
+        "🪙 *.koin* — coin flip + streak",
+        "🎰 *.slot* — mesin jackpot",
+        "🔢 *.tebab* — tebak angka 1-100",
+        "🧮 *.matematika* — duel hitung cepat",
+        "❌ *.tic* — tic tac toe",
+        "🪢 *.hangman* — tebak kata",
+        "🔤 *.anagram* — susun kata",
+        "🧠 *.memory* — memory card",
+        "💡 *.kuis* — kuis pengetahuan",
+        "🎭 *.truthdare* — truth or dare",
+        "👥 *.familyfeud* — family feud",
+        "👤 *.siapa* — tebak tokoh",
+        "🏎️ *.balapan* — balapan kecepatan",
+        "🎁 *.undian* — undian / giveaway",
+        "🎳 *.bowling* — bowling 10 frame",
+      ],
+    },
+    {
+      title: "🗡️ *GOD EATER — FENRIR*",
+      items: [
+        "🏢 *.counter* — meja resepsionis",
+        "👾 *.hunt* <aragami> — sortie battle",
+        "🏛️ *.lobby* create/join — co-op 4p",
+        "👥 *.party* add/remove",
+        "💻 *.norn* — terminal NORN (profil)",
+        "📖 *.aragami* [nama] — db kelemahan",
+        "🛠️ *.craft* <nama> — rakit God Arc",
+        "⚙️ *.loadout* <slot> — pasang senjata",
+        "📦 *.inv* — Supply Depot",
+        "☕ *.rest* — pulihkan Field Energy",
+        "🪖 *.supply* — jatah harian",
+        "🎮 *.train* — simulasi VR Anagura",
+      ],
+    },
+    {
+      title: "🖼️ *MEDIA, INFO & UTILITY*",
+      items: [
+        "📚 *.wiki* <topik> — artikel + gambar",
+        "🌤️ *.cuaca* <kota> — cuaca realtime",
+        "🌐 *.ssweb* <url> — screenshot web",
+        "📲 *.qr* <teks> — buat QR Code",
+        "🔍 *.ocr* — teks dari reply gambar",
+      ],
+    },
+    {
+      title: "🔎 *CARI & INFO*",
+      items: [
+        "🎬 *.anime* <judul> — info anime",
+        "📖 *.kbbi* <kata> — arti kata + kelas kata",
+        "🕌 *.jadwalsholat* <kota> — jadwal sholat",
+      ],
+    },
+    {
+      title: "👥 *GRUP TOOLS*",
+      items: [
+        "💤 *.afk* <alasan> — status AFK otomatis",
+        "📢 *.hidetag* <pesan> — tag semua",
+        "🎯 *.totag* — reply + mention",
+        "👋 *.welcomer* on/off — sapaan join/leave",
+        "🚫 *.antilink* on/off — hapus link",
+        "⏰ *.piket* remind on — auto 07:00",
+      ],
+    },
+    {
+      title: "🎵 *MUSIK & INFO LAGU*",
+      items: [
+        "🎧 *.song* <judul> — info & lirik",
+      ],
+    },
+    {
+      title: "📢 *GROUP & COMMUNITY*",
+      items: [
+        "🔊 *.sound* <nama> — VN soundboard",
+        "📜 *.listsound* — daftar suara",
+        "🕵️ *.gossip* @t <pesan> — pesan anonim",
+        "🎮 *.mabar* <game> <slot> — lobby",
+        "💸 *.splitbill* <total> @tag — patungan",
+        "💬 *.qc* — reply jadi gambar quote",
+        "📅 *.piket* — jadwal piket grup",
+      ],
+    },
+    {
+      title: "🤖 *AI LAB* 🌟",
+      items: [
+        "💬 *.ai* / *.ask* <teks> — chat AI",
+        "🎭 *.aimode* <mode> — ganti persona",
+        "📝 *.rekap* [n] — ringkas chat grup",
+        "⚖️ *.sidang* @a @b — sidang kocak",
+        "🔮 *.cekhalu* @user — analisis chat",
+        "🌐 *.translate* <teks> — decode slang",
+      ],
+      note: personaNote,
+    },
+    {
+      title: "🎨 *CREATOR TOOLS*",
+      items: [
+        "🖼️ *.sticker* / *.s* — gambar jadi stiker",
+        "🏷️ *.stiker* <atas> | <bawah> — watermark",
+        "⏰ *.reminder* <waktu> <pesan>",
+        "📢 *.ronda* <pesan> — tag semua",
+        "🤖 *.simi* <pesan> — chatbot kocak",
+        "👩‍❤️‍👨 *.pasangan* <A> & <B> — weton",
+        "🌉 *.bridge* — status Discord",
+      ],
+    },
+    {
+      title: '🌌 *ZENITH GATEWAY (DISCORD)*',
+      items: [
+        '💳 *.dc-profile* — kartu citizen ZGSX',
+        '🎒 *.dc-inventory* — tas & resource',
+        '🏦 *.dc-bank* — dompet vs bank',
+        '🛒 *.dc-shop* — daftar item toko',
+        '🏆 *.dc-lb* — leaderboard hunter',
+        '📑 *.dc-cmd* — menu lengkap GMARBINI',
+      ],
+      note: '_GMAROKEZ ⇄ GMARBINI • Project Zenith_',
+    },
+    {
+      title: "🎭 *FUN & VIBE*",
+      items: [
+        "👻 *.cekkhodam* <nama> — aura khodam",
+        "🔥 *.roastwa* <target> — roasting AI",
+        "🚩 *.redflag* <nama> — cek red flag",
+        "🟩 *.brat* <teks> — stiker brat",
+        "📊 *.rate* <nama> — rate 0-10",
+        "💋 *.ciuman* <nama> — ciuman virtual",
+        "🎂 *.cake* <nama> — kue + ucapan",
+        "👑 *.owner* — profil pembuat",
+        "ℹ️ *.info* — status bot",
+        "📜 *.terms* / *.sk* — S&K",
+      ],
+    },
+  ];
+
+  // Menu dipecah per kategori supaya tidak pernah melewati 1 pesan.
+  // Header + sapaan di bagian pertama, footer di bagian terakhir.
+  const blocks = [head, greet].concat(catBlocks(cats));
+  if (personaNote) blocks.push(personaNote);
+
+  const chunks = splitMenu(blocks);
+  for (let i = 0; i < chunks.length; i++) {
+    const last = i === chunks.length - 1;
+    const parts = [];
+    if (last) parts.push(FOOTER);
+    if (isBoss && last) parts.push(OWNER_SECRET);
+    parts.push(chunks[i]);
+    await ctx.reply(parts.join('\n\n'));
+  }
+  return undefined;
 };
 
 const owner = (ctx) =>
@@ -300,14 +450,6 @@ const redflag = (ctx) => {
  *  Semua request punya timeout, tidak pernah bikin bot crash.
  * ============================================================ */
 
-const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
-const GROQ_KEY = process.env.GROQ_API_KEY || '';
-const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
-const GEMINI_URL =
-  'https://generativelanguage.googleapis.com/v1beta/models/' + GEMINI_MODEL + ':generateContent';
-
 const SYSTEM_PROMPT =
   'Kamu adalah GMAROKEZ, bot ciptaan Sir-Nalole. ' +
   'Persona: anak muda Gen Z Indonesia yang santai, kocak, sarkas/savage, ' +
@@ -316,44 +458,10 @@ const SYSTEM_PROMPT =
   'Jangan pakai bahasa formal, jangan pakai emoji berlebihan. ' +
   'Selalu jawab dalam 2-3 kalimat saja.';
 
-async function roastGroq(target) {
-  if (!GROQ_KEY) return null;
-  const data = await requestJson(GROQ_URL, {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + GROQ_KEY },
-    timeout: 20000,
-    retries: 0,
-    body: {
-      model: GROQ_MODEL,
-      temperature: 1.0,
-      max_tokens: 220,
-      messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
-        {
-          role: 'user',
-          content: 'Berikan roasting pedas tapi menghibur dalam 2-3 kalimat untuk target: ' + target,
-        },
-      ],
-    },
-  });
-  return data?.choices?.[0]?.message?.content?.trim() || null;
-}
-
-async function roastGemini(target) {
-  if (!GEMINI_KEY) return null;
-  const data = await requestJson(GEMINI_URL, {
-    method: 'POST',
-    timeout: 20000,
-    retries: 0,
-    body: {
-      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-      contents: [{ role: 'user', parts: [{ text: 'Roast target ini: ' + target }] }],
-      generationConfig: { temperature: 1.0, maxOutputTokens: 220 },
-    },
-  });
-  return data?.candidates?.[0]?.content?.parts?.map((p) => p.text).join('').trim() || null;
-}
-
+// CATATAN: klien Groq/Gemini yang dulu ada di file ini sudah DIHAPUS.
+// Alasannya: duplikatnya memakai `gemini-2.0-flash` yang sudah di-retire,
+// jadi .roastwa tidak akan pernah dapat balasan dari Gemini.
+// Sekarang semuanya lewat aiService.ask() yang sudah diperbaiki & diuji.
 /* ---------- PROTEKSI LOYALITAS ----------
  * Bot ini TIDAK PERNAH me-roast penciptanya sendiri.
  * Dicek di sisi server sebelum request AI dikirim,
@@ -396,20 +504,24 @@ async function roastwa(ctx) {
   let text = null;
   let engine = null;
 
+  // Satu jalur saja lewat aiService (rantai: Gemini -> OpenRouter -> Groq -> NIM).
+  // roastGroq/roastGemini yang dulu ada sudah dihapus karena klien Gemini-nya
+  // memakai model yang sudah di-retire.
   try {
-    text = await roastGroq(target);
-    if (text) engine = 'Groq / ' + GROQ_MODEL;
-  } catch (err) {
-    console.warn('[roastwa] groq error:', err.message);
-  }
-
-  if (!text) {
-    try {
-      text = await roastGemini(target);
-      if (text) engine = 'Gemini / ' + GEMINI_MODEL;
-    } catch (err) {
-      console.warn('[roastwa] gemini error:', err.message);
+    const ai = require('../lib/aiService');
+    if (ai.isConfigured()) {
+      const res = await ai.ask(
+        SYSTEM_PROMPT,
+        'Berikan roasting pedas tapi menghibur dalam 2-3 kalimat untuk target: ' + target,
+        { temperature: 1.0, maxTokens: 400 }
+      );
+      if (res.ok && res.text) {
+        text = res.text;
+        engine = res.engine;
+      }
     }
+  } catch (err) {
+    console.warn('[roastwa] ai error:', err.message);
   }
 
   // fallback lokal: tetap jalan walau API mati / belum ada key

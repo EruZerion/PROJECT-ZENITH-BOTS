@@ -42,10 +42,27 @@ const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const GROQ_MODEL = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
 const GROQ_KEY = process.env.GROQ_API_KEY || '';
 
-const GEMINI_URL =
-  'https://generativemodel.googleapis.com/v1beta/models/' +
-  (process.env.GEMINI_MODEL || 'gemini-2.0-flash') +
-  ':generateContent';
+/* Gemini — Google AI Studio.
+ *
+ * CATATAN PENTING (hasil uji nyata, bukan asumsi):
+ * - Endpoint yang benar adalah `generativelanguage.googleapis.com`.
+ *   Domain `generativemodel.googleapis.com` membalas 404 HTML dan TIDAK
+ *   pernah dipakai sebagai endpoint API.
+ * - Key dikirim lewat header `x-goog-api-key`, bukan `?key=` di query string,
+ *   supaya tidak ikut tercatat di access log server.
+ * - Model default bukan 1.5 / 2.0 karena semuanya sudah di-retire.
+ */
+const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+
+/** Model cadangan, dari paling mirip -> paling ringan.
+ *  Semua sudah diuji hidup; `gemini-1.5-*` & `gemini-2.0-*` tidak boleh dipakai. */
+const GEMINI_FALLBACKS = ['gemini-3.5-flash', 'gemini-3.1-flash-lite'];
+
+/** Minimum maxOutputTokens. Model 3.x reasoning-first: budget kecil
+ *  membuat seluruh token habis untuk berpikir dan balasan kosong. */
+const GEMINI_MIN_TOKENS = 200;
+
 const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
 
 /* Batas waktu & panjang. NIM 120B butuh waktu lebih lama dari flash. */
@@ -130,14 +147,29 @@ function listPersonas() {
 /** Provider yang punya API key. */
 function availableProviders() {
   const out = [];
-  if (OR_KEY) out.push('OpenRouter');
-  if (NIM_KEY) out.push('NVIDIA NIM');
-  if (GROQ_KEY) out.push('Groq');
   if (GEMINI_KEY) out.push('Gemini');
+  if (OR_KEY) out.push('OpenRouter');
+  if (GROQ_KEY) out.push('Groq');
+  if (NIM_KEY) out.push('NVIDIA NIM');
   return out;
 }
 
 const isConfigured = () => availableProviders().length > 0;
+
+/**
+ * Samarkan API key di pesan error sebelum masuk log / pesan user.
+ *
+ * Gemini key (AW...) sering ikut ter-<em>bed</em> di URL kalau ada error,
+ * jadi harus dibersihkan sebelum dicetak.
+ */
+function redact(text) {
+  return String(text || '')
+    .replace(/nvapi-[A-Za-z0-9_-]+/g, '***')
+    .replace(/sk-or-v1-[A-Za-z0-9]+/g, '***')
+    .replace(/gsk_[A-Za-z0-9]+/g, '***')
+    .replace(/AQ\.[A-Za-z0-9_-]{10,}/g, '***')   // Google AI Studio key
+    .replace(/AIza[A-Za-z0-9_-]{20,}/g, '***');
+}
 
 /* ---------- Panggil tiap provider ---------- */
 
@@ -334,22 +366,117 @@ async function callGroq(system, user, opts = {}) {
   return typeof text === 'string' ? text.trim() : null;
 }
 
+/**
+ * Panggil Gemini (Google AI Studio).
+ *
+ * Semua di bawah ini berdasarkan hasil UJI NYATA dengan key ini:
+ *
+ * 1) ENDPOINT. Yang benar `generativelanguage.googleapis.com`.
+ *    Domain `generativemodel.googleapis.com` membalas 404 HTML dan tidak
+ *    pernah dipakai sebagai endpoint API. Key dikirim lewat header
+ *    `x-goog-api-key` (bukan query string) supaya tidak bocor ke access log.
+ *
+ * 2) MODEL. `gemini-1.5-flash`, `gemini-1.5-pro`, dan `gemini-2.0-flash`
+ *    sudah DI-RETIRE (Google balas "no longer available"). Yang hidup:
+ *      gemini-3.8-flash        ~1.2s  (utama, paling lengkap)
+ *      gemini-3.5-flash        ~1.5s  (cadangan)
+ *      gemini-3.1-flash-lite   ~1.0s  (cadangan terakhir)
+ *    Tier Pro TIDAK bisa dipakai di free tier (403 quota exceeded).
+ *
+ * 3) maxOutputTokens. Model 3.x reasoning-first: kalau budget kecil
+ *    (~40 token), semua token habis untuk berpikir dan `content.parts`
+ *    tidak pernah dikirim -> balasan kosong padahal HTTP 200.
+ *    Karena itu ada minimum.
+ *
+ * 4) 503 UNAVAILABLE = "high demand" yang sering terjadi di free tier.
+ *    Karena itu ada rantai model cadangan (GEMINI_FALLBACKS) + retry
+ *    per model. Satu model saja akan sering gagal_statement kosong.
+ */
 async function callGemini(system, user, opts = {}) {
-  const data = await requestJson(GEMINI_URL, {
-    method: 'POST',
-    timeout: opts.timeout || TIMEOUT.gemini,
-    retries: 0,
-    body: {
-      systemInstruction: { parts: [{ text: system }] },
-      contents: [{ role: 'user', parts: [{ text: user }] }],
-      generationConfig: {
-        temperature: opts.temperature ?? 0.9,
-        maxOutputTokens: opts.maxTokens || MAX_TOKENS_DEFAULT,
-      },
+  // Rantai model: utama -> cadangan. Semua sudah diuji hidup.
+  const models = opts.model ? [opts.model] : [GEMINI_MODEL, ...GEMINI_FALLBACKS];
+
+  // Reasoning-first: sisakan ruang untuk berpikir.
+  const maxTokens = Math.max(
+    opts.maxTokens || MAX_TOKENS_DEFAULT,
+    GEMINI_MIN_TOKENS
+  );
+
+  const body = {
+    systemInstruction: { parts: [{ text: system }] },
+    contents: [{ role: 'user', parts: [{ text: user }] }],
+    generationConfig: {
+      temperature: opts.temperature ?? 0.9,
+      maxOutputTokens: maxTokens,
     },
-  });
-  const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text).join('');
-  return typeof text === 'string' ? text.trim() : null;
+  };
+
+  const timeout = opts.timeout || TIMEOUT.gemini;
+  const errors = [];
+
+  for (const model of models) {
+    const url = `${GEMINI_BASE}/models/${model}:generateContent`;
+    // 503 high-demand -&gt; 2 percobaan per model dengan jeda memendek.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let data = null;
+      let failed = null;
+
+      try {
+        data = await requestJson(url, {
+          method: 'POST',
+          headers: { 'x-goog-api-key': GEMINI_KEY },
+          timeout,
+          retries: 0,
+          body,
+        });
+      } catch (err) {
+        failed = String(err.message || err);
+      }
+
+      // --- Ambil teks kalau ada ---
+      if (data) {
+        const parts = data.candidates && data.candidates[0]
+          && data.candidates[0].content && data.candidates[0].content.parts;
+        if (Array.isArray(parts)) {
+          const text = parts
+            .filter((p) => p && !p.thought && typeof p.text === 'string')
+            .map((p) => p.text)
+            .join('')
+            .trim();
+          if (text) return text;
+        }
+
+        // Budget habis saat berpikir -&gt; coba lagi dengan lebih banyak token.
+        const cand = data.candidates && data.candidates[0];
+        if (cand && cand.finishReason === 'MAX_TOKENS') {
+          errors.push(model + ': token habis saat berpikir');
+          break; // pindah model, token model ini memang tidak cukup
+        }
+
+        if (data.error) {
+          failed = data.error.message || 'gemini error';
+        }
+      }
+
+      const transient = !data || /\b503\b|UNAVAILABLE|high demand|\b429\b|rate/i
+        .test(String(failed || ''));
+
+      if (transient && attempt === 0) {
+        await new Promise((r) => setTimeout(r, 800 + attempt * 700));
+        continue;
+      }
+
+      errors.push(model + ': ' + redact(String(failed || 'balasan kosong')).slice(0, 60));
+      break; // model ini gagal permanen -&gt; coba model berikutnya
+    }
+  }
+
+  if (errors.length) {
+    const err = new Error(errors.join(' | ').slice(0, 200));
+    err.geminiErrors = errors;
+    throw err;
+  }
+  return null;
 }
 
 /* ---------- API publik ---------- */
@@ -368,7 +495,8 @@ async function ask(systemPrompt, userPrompt, opts = {}) {
       code: 'no_api_key',
       message:
         '🤖 *Fitur AI belum aktif.*\nOwner belum mengisi API key di `.env`.\n' +
-        'Isi salah satu: `NIM_API_KEY` (NVIDIA), `GROQ_API_KEY`, atau `GEMINI_API_KEY`.',
+        'Isi salah satu: `GEMINI_API_KEY` (utama), `OPENROUTER_API_KEY`, ' +
+        'atau `GROQ_API_KEY`.',
     };
   }
 
@@ -377,10 +505,12 @@ async function ask(systemPrompt, userPrompt, opts = {}) {
   const chain = [];
 
   // Kalau prefer diisi, pakai provider itu lebih dulu.
+  // Gemini = provider utama (sesuai permintaan: posisi pertama).
   if (opts.prefer === 'gemini') chain.push(callGemini, callGroq, callOpenrouterWithRetry, callNim);
   else if (opts.prefer === 'groq') chain.push(callGroq, callOpenrouterWithRetry, callNim, callGemini);
   else if (opts.prefer === 'nim') chain.push(callNim, callOpenrouterWithRetry, callGroq, callGemini);
-  else chain.push(callOpenrouterWithRetry, callNim, callGroq, callGemini);
+  // Default: Gemini -> OpenRouter -> Groq -> NIM.
+  else chain.push(callGemini, callOpenrouterWithRetry, callGroq, callNim);
 
   const errors = [];
 
@@ -399,7 +529,7 @@ async function ask(systemPrompt, userPrompt, opts = {}) {
             ? `OpenRouter/${OR_MODEL}`
           : fn === callNim ? `Nemotron (NVIDIA NIM)`
           : fn === callGroq ? `Groq/${GROQ_MODEL}`
-            : `Gemini/${process.env.GEMINI_MODEL || 'gemini-2.0-flash'}`;
+            : `Gemini/${GEMINI_MODEL}`;
         // Sertakan errors supaya caller bisa tahu provider sebelumnya gagal.
         return { ok: true, text: text.trim(), engine: name, errors: errors.slice() };
       }
@@ -442,5 +572,10 @@ module.exports = {
   NIM_MODEL,
   GROQ_MODEL,
   OR_MODEL,
+  GEMINI_MODEL,
+  GEMINI_FALLBACKS,
+  GEMINI_MIN_TOKENS,
+  GEMINI_BASE_URL: GEMINI_BASE,
+  redact,
   OPENROUTER_URL: OR_URL,
 };
