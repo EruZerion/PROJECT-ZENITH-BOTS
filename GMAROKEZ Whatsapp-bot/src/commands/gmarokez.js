@@ -15,6 +15,7 @@ const { requestJson, requestBuffer } = require('../lib/api');
 const { BRAND, KHODAM, KHODAM_INTRO, KHODAM_OUTRO, FLAGS, ROAST_FALLBACK, BRAT_TONES } =
   require('../lib/gmarokezData');
 const { hashCode, pick, clip } = require('../lib/format');
+const { availableProviders: aiProviders } = require('../lib/aiService');
 const { isOwnerMsg, ownerName, OFFICIAL_NAME } = require('../lib/isOwner');
 
 const BOT_VERSION = '1.0.0';
@@ -105,15 +106,31 @@ const menu = (ctx) => {
     '• *supply* — jatah harian Fenrir',
     '• *train* — simulasi VR Anagura',
     '',
+    '*🤖 AI LAB (NVIDIA NIM)*',
+    '• *ai* / *ask* <teks> — chat AI (persona aktif)',
+    '• *aimode* <mode> — ganti persona AI (grup: owner)',
+    '• *rekap* [n] — ringkas chat grup (grup only)',
+    '• *sidang* @a @b — sidang kocak 2 member (grup)',
+    '• *cekhalu* @user — analisis gaya chat (grup)',
+    '• *translate* <teks> — translate & decode slang',
+    '_Persona: default · tsundere · bapack · gamer · intel_',
+    '_Chat grup disimpan 3 jam di RAM, hanya untuk rekap._',
+    '',
+    '*CREATOR TOOLS*',
+    '• *sticker* / *s* — gambar jadi stiker WebP',
+    '• *stiker* <atas> | <bawah> — stiker watermark',
+    '• *reminder* <waktu> <pesan> — pengingat grup',
+    '• *ronda* <pesan> — tag semua anggota (grup)',
+    '• *simi* <pesan> — chatbot kocak',
+    '• *pasangan* <A> & <B> — hitung weton & jodoh',
+    '• *bridge* — status koneksi Discord cloud',
+    '',
     '*🌌 ZENITH GATEWAY — DISCORD CLOUD BRIDGE*',
     '• *dc-profile* — kartu citizen ZGSX',
     '• *dc-inventory* — tas & resource',
     '• *dc-bank* — saldo dompet vs bank',
     '• *dc-shop* — daftar item toko',
-    '• *dc-quest* — quest harian',
     '• *dc-lb* — leaderboard hunter',
-    '• *dc-hunt* — papan perburuan monster',
-    '• *dc-roll* — gacha harian',
     '• *dc-cmd* — menu lengkap GMARBINI',
     '_GMAROKEZ ⇄ GMARBINI • Project Zenith_',
     '',
@@ -180,6 +197,7 @@ const info = (ctx) => {
         '*Runtime*  : ' + Math.floor(uptime / 60) + ' menit',
         '*Uptime*   : ' + Math.floor(net / 60) + ' menit',
         '*RAM Heap* : ' + ramMB + ' MB',
+        '*AI*       : ' + aiProviders(),
         '*Platform* : ' + process.platform,
         '',
         '_semua server-side, nol canvas, nol puppeteer._',

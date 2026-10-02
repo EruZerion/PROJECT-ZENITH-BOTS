@@ -9,6 +9,8 @@ const ownerMenu = require('./ownerMenu');
 const godeater = require('../godeater');
 const geStore = require('../godeater/store');
 const discordBridge = require('./discordBridge');
+const extras = require('./extras');
+const aiCmds = require('./ai');
 const { BRAND } = require('../lib/gmarokezData');
 
 const tag = (jid) => `@${jid.replace(/@.*$/, '')}`;
@@ -20,6 +22,8 @@ module.exports = {
   ...ownerMenu,
   ...godeater,
   ...discordBridge,
+  ...extras,
+  ...aiCmds,
   BRIDGE_ALIAS: discordBridge.BRIDGE_ALIAS,
   // alias tambahan supaya perintah RPG lebih mudah diingat
   aragami: godeater.aragamiCmd,

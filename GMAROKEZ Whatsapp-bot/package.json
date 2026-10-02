@@ -8,6 +8,8 @@
     "test": "node scripts/test-gmarokez.js",
     "test:bridge": "node scripts/test-bridge.js",
     "test:bridge:live": "node scripts/test-live-bridge.js",
+    "test:extras": "node scripts/test-extras.js",
+    "test:ai": "node scripts/test-ai.js",
     "test:ge": "node scripts/test-godeater.js",
     "audit:ge": "node scripts/audit-godeater.js",
     "check:len": "node scripts/check-length.js",

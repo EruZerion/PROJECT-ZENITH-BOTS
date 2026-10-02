@@ -25,6 +25,8 @@ const qrcode = require('qrcode-terminal');
 const { handleMessage } = require('./src/handler');
 const state = require('./src/lib/state');
 const { TtlMapCache, MessageStore, SessionRepair } = require('./src/lib/waSession');
+// (3) buffer chat grup 3 jam, hanya di RAM — untuk fitur .rekap / .sidang / .cekhalu
+const chatHistory = require('./src/lib/chatHistory');
 
 /* ============================================================
  *  DECRYPT SELF-HEAL
@@ -177,6 +179,21 @@ async function start() {
     for (const msg of messages) {
       if (msg.key.fromMe) continue;
       try {
+        // (3) catat teks chat grup ke buffer history (untuk .rekap)
+        try {
+          const jid = msg.key.remoteJid;
+          const isGroup = String(jid || '').endsWith('@g.us');
+          if (isGroup) {
+            const body = msg.message?.conversation || msg.message?.extendedTextMessage?.text || '';
+            chatHistory.record(
+              jid,
+              msg.key.participant,
+              msg.pushName || 'Anonim',
+              body
+            );
+          }
+        } catch (_) { /* history tidak boleh ganggu handler */ }
+
         await handleMessage(sock, msg);
       } catch (err) {
         console.error('[error] gagal memproses pesan:', err.message);

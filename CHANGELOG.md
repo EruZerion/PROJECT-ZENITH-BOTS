@@ -24,6 +24,109 @@ salah satu atau kedua bot dicatat di sini agar mudah ditelusuri.
 
 ---
 
+## [v1.4.0] — 2026-10-02 · AI Lab (NVIDIA NIM) & Persona Switcher
+
+Sembilan command AI baru dengan fallback berantai
+NVIDIA NIM (Nemotron-3-Super-120B) -> Groq -> Gemini.
+Total command bot: 82 -> 94.
+
+### 📱 GMAROKEZ (WhatsApp Bot)
+
+**Added**
+- `src/lib/aiService.js` — klien AI multi-provider. Semua pakai
+  `requestJson` (native fetch), tanpa axios dan tanpa SDK OpenAI.
+  Chain: NIM -> Groq -> Gemini, otomatis pindah kalau provider gagal.
+- `src/lib/chatHistory.js` — buffer chat grup **hanya di RAM**:
+  maks 60 pesan/grup, TTL 3 jam, maks 40 grup. Dipakai `.rekap`,
+  `.sidang`, `.cekhalu`.
+- `src/commands/ai.js` — 9 command:
+  - `.ai` / `.ask` — chat bebas dengan persona aktif
+  - `.aimode` — ganti persona (`default`/`tsundere`/`bapack`/`gamer`/`intel`)
+  - `.rekap` / `.summary` — ringkasan chat grup (grup only)
+  - `.sidang` —-trial kocak dua member (grup only)
+  - `.translate` / `.gaul` — translate & decoder slang
+  - `.cekhalu` — analisis gaya chat (grup only)
+- `scripts/test-ai.js` — 94 test (`npm run test:ai`), stub fetch,
+  tidak memanggil API sungguhan.
+- Hook `chatHistory.record()` di `index.js` (`messages.upsert`) supaya
+  `.rekap` punya data.
+- Blok menu `*🤖 AI LAB (NVIDIA NIM)*` dan baris status AI di `.info`.
+- `NIM_API_KEY` + `NIM_MODEL` di `.env.example`.
+
+**Security**
+- **Tidak ada command yang bisa menampilkan raw history.** Command AI
+  hanya MERINGKAS lewat AI; tidak ada `.rawchat` atau sejenisnya.
+- Histori tidak pernah ditulis ke disk, hanya RAM, dan kadaluarsa 3 jam.
+- Persona grup hanya bisa diubah owner (`isOwner` check).
+- `.sidang` dan `.cekhalu` memakai proteksi creator yang sama dengan
+  `.roastwa`: pencipta punya imunitas, dicek sebelum request AI dikirim.
+  Diuji juga untuk `.sidang` di posisi 1 maupun posisi 2.
+- API key di-mask (`nvapi-***`) kalau muncul di pesan error yang
+  dicetak ke log.
+- Prompt dan konteks dipotong (`MAX_SYSTEM` 2000, `MAX_USER` 12000
+  karakter) supaya tidak mengirim data berlebihan ke pihak ketiga.
+
+**Notes**
+- `src/services/ai.js` pada draft tidak dipakai — folder `src/services/`
+  tidak ada di codebase ini. Semua modulberada di `src/lib/` sesuai
+  konvensi yang sudah dipakai (api.js, state.js, sticker.js, dll).
+- Memakai `crypto` bawaan Node untuk `.rekap` (tidak perlu dependency).
+- `.rekap` hanya punya data 3 jam terakhir karena bot tidak
+  menyimpan histori ke disk. Kalau butuh rekap harian, perlu modul
+  persistensi terpisah (mis. append-only log per grup).
+- **Status NVIDIA NIM saat ini: HTTP 403.** Kode sudah benar (endpoint,
+  header Bearer, skema body OpenAI-compatible) — key dari dashboard
+  perlu diverifikasi/diaktifkan dulu. Fallback Groq/Gemini sudah
+  disiapkan, jadimengisiisi satu key langsung jalan.
+
+---
+
+## [v1.3.0] — 2026-10-02 · Creator Tools & Group Utilities
+
+Tujuh fitur baru untuk GMAROKEZ, mengikuti pola command yang sudah ada
+(`commands[nama](ctx)`) — bukan pola `execute(sock, msg, args)`.
+
+### 📱 GMAROKEZ (WhatsApp Bot)
+
+**Added**
+- `src/lib/sticker.js` — Stiker Maker berbasis `sharp` (resize 512x512 +
+  convert WebP), termasuk mode watermark Impact-style via composite SVG.
+  Memakai `sharp` (sudah jadi dependensi Baileys) **bukan** `canvas` yang
+  butuh native build dan sering gagal di Discloud.
+- `src/commands/extras.js` — 11 command baru (total 82 command):
+  - Stiker: `sticker` / `s` / `stiker` (+ alias `stikerwm`)
+  - Reminder: `reminder` / `remind` / `ingatkan` (durasi 30 detik - 6 jam)
+  - Bridge health: `bridge` / `pingbridge` / `statusbridge`
+  - Ronda: `ronda` / `alarm` (mention kolektif, grup only)
+  - Simi-simi: `simi` (13 kategori keyword, 7 fallback)
+  - Pasangan: `pasangan` / `jodoh` (weton Jawa + zodiak + 4 skor)
+- `src/lib/couple.js` — kalkulator weton/zodiak dengan **SHA256**
+  (`crypto` bawaan Node), simetris (A&B = B&A) dan stabil lintas restart.
+- `src/data/simiResponses.js` — database respons simi-simi.
+- `scripts/test-extras.js` — 86 test (`npm run test:extras`).
+- Blok `*CREATOR TOOLS*` di menu `.menu`.
+
+**Fixed**
+- `.ronda` memakai `sock.groupMetadata()` dan mengirim array `mentions`
+  supaya tag benar-benar jalan di WhatsApp, bukan teks `@nomor` biasa.
+- Teks watermark di-escape sebagai XML supaya karakter `<`, `&`, `"`
+  tidak merusak SVG.
+- Baris teks panjang di-wrap (maks 5 baris) supaya tidak menutupi gambar.
+
+**Security**
+- Batas ukuran file stiker 8 MB dan rasio gambar 0.25-4:1 agar tidak
+  mengirim RAM di host dengan RAM kecil.
+- Output `.ronda` dipotong pada 3500 karakter agar tidak kena limit WA.
+
+**Notes**
+- Stiker **video** sengaja tidak didukung: butuh binary `ffmpeg` (~70 MB)
+  yang tidak tersedia di semua host. Bot menjawab pesan jelas, bukan crash.
+- Reminder memakai `state.setGameTimer` (bukan `setTimeout` langsung)
+  supaya timer di-`unref()` dan tidak menahan proses tetap hidup.
+  Konsekuensi: reminder hilang saat bot restart — sifatnya sementara.
+
+---
+
 ## [v1.2.0] — 2026-10-02 · Pyngrok Fallback & Bridge Hardening
 
 ### 🤖 GMARBINI (Discord Bot)
