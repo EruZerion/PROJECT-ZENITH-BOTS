@@ -17,6 +17,8 @@ const groupAdmin = require('./groupAdmin');
 const smartHooks = require('./smartHooks');
 const systemTools = require('./systemTools');
 const adminTools = require('./adminTools');
+const bridgeDebug = require('./bridgeDebug');
+const funVibe = require('./funVibe');
 const gameHub = require('./gameHub');
 const searchTools = require('./searchTools');
 const media = require('./media');
@@ -41,6 +43,8 @@ module.exports = {
   ...groupAdmin,
   ...smartHooks,
   ...adminTools,
+  ...bridgeDebug,
+  ...funVibe,
   ...systemTools,
   ...gameHub,
   ...searchTools,

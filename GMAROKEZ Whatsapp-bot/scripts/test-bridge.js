@@ -160,7 +160,10 @@ function startServer() {
     ['error401', 'unauthorized'],
     ['error403', 'forbidden'],
     ['error503', 'bot_not_ready'],
-    ['garbage', 'network_error'],
+    // Balasan HTML (bukan JSON) dulu dianggap 'network_error' yang generik.
+    // Sekarang diagnosed 'html_response' supaya jelas itu halaman error
+    // tunnel/edge, bukan masalah jaringan.
+    ['garbage', 'html_response'],
   ];
   for (const [m, expectedCode] of cases) {
     mode = m;

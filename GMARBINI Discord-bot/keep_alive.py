@@ -17,9 +17,11 @@ Alur:
        └─ saat URL baru didapat -> tulis ke .env GMAROKEZ (atomic write)
 """
 
+import io
 import os
 import re
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -27,6 +29,42 @@ import shutil
 import urllib.request
 
 from flask import Flask, jsonify
+
+def _force_utf8_stdio():
+    """Paksa stdout/stderr ke UTF-8 supaya karakter dekorasi & emoji aman.
+
+    Tanpa ini, Windows memakai cp1252 dan PENGECETAKAN status bridge
+    akan melempar UnicodeEncodeError - yang selanjutnya mematikan
+    thread keep_alive, sehingga route bridge & tunnel tidak pernah jalan.
+
+    errors="replace" adalah jaring pengaman: kalau ada karakter yang
+    tetap tidak bisa dicetak, tampilkan "?" alih-alih crash.
+    """
+    for stream_name in ("stdout", "stderr"):
+        stream = getattr(sys, stream_name, None)
+        if stream is None:
+            continue
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            # Python < 3.7 atau stream bukan TextIOWrapper.
+            try:
+                buf = getattr(stream, "buffer", None)
+                if buf is not None:
+                    setattr(
+                        sys, stream_name,
+                        io.TextIOWrapper(
+                            buf,
+                            encoding="utf-8",
+                            errors="replace",
+                            line_buffering=True,
+                        ),
+                    )
+            except Exception:
+                pass
+
+
+_force_utf8_stdio()
 
 from bridge_env import load_env_file
 

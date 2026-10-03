@@ -18,6 +18,7 @@
  */
 
 const { requestJson } = require('./api');
+const diag = require('./bridgeDiag');
 
 const BRIDGE_URL = (process.env.DISCORD_BRIDGE_URL || '').replace(/\/+$/, '');
 const BRIDGE_KEY = process.env.BRIDGE_SECRET_KEY || '';
@@ -84,22 +85,30 @@ async function bridgeExecute(command, sender, args = []) {
     retries: 0,
     useCache: false,
     rawResponse: true,
+    // Simpan body mentah supaya bisa didiagnosis kalau bukan JSON.
+    returnRawText: true,
   });
 
-  // `res === null` -> timeout / DNS gagal / tunnel mati / JSON rusak.
+  // `res === null` -> timeout / DNS gagal / tunnel mati total.
   if (res === null) {
-    return { ok: false, code: 'network_error', message: FRIENDLY_ERRORS.network_error };
+    return {
+      ok: false,
+      code: 'network_error',
+      message: FRIENDLY_ERRORS.network_error
+        + '\n\n\u{1F4A1} Tunnel mungkin sudah tutup, atau URL di .env sudah kadaluwarsa.',
+    };
   }
 
   const json = res.data;
+  const bodyText = res.rawText || '';
 
-  // Server mungkin membalas tanpa body JSON (mis. proxy error).
+  // Server membalas tapi bukan JSON (halaman error tunnel/edge), atau
+  // status HTTP-nya menunjukkan penyebab yang jelas dan berbeda-beda.
+  // Sebelumnya semua status >= 400 jadi "server_error" yang sama, jadi
+  // user dipaksa menebak. Sekarang tiap kondisi punya petunjuk sendiri.
   if (!json || typeof json !== 'object') {
-    if (res.status >= 400) {
-      const code = res.status === 429 ? 'rate_limited' : 'server_error';
-      return { ok: false, code, message: FRIENDLY_ERRORS[code] };
-    }
-    return { ok: false, code: 'network_error', message: FRIENDLY_ERRORS.network_error };
+    const d = diag.diagnose({ status: res.status, data: json, bodyText });
+    return { ok: false, code: d.code, message: diag.toMessage(d), diagnosis: d };
   }
 
   if (json.status !== 'success') {

@@ -70,22 +70,42 @@ async function requestJson(url, options = {}) {
         body: body ? JSON.stringify(body) : undefined,
         signal: controller.signal,
       });
+      // Baca body sebagai teks DULU, baru coba JSON.
+      // Why: kalau server membalas halaman error HTML (mis. tunnel mati),
+      // res.json() melempar dan kita kehilangan bukti penyebabnya.
+      //
+      // Fallback ke .json() kalau .text() tidak ada: beberapa test
+      // memakai response tiruan yang hanya mengimplementasikan .json().
+      let text = '';
+      let json = null;
+      if (typeof res.text === 'function') {
+        text = await res.text();
+        try { json = JSON.parse(text); } catch (_) { json = null; }
+      } else if (typeof res.json === 'function') {
+        json = await res.json();
+        text = json === null || json === undefined ? '' : JSON.stringify(json);
+      }
+
       if (!res.ok) {
         const err = new Error(`HTTP ${res.status}`);
         err.status = res.status;
-        try { err.body = await res.json(); } catch (_) { err.body = null; }
+        err.body = json;
+        err.rawText = text;
         throw err;
       }
-      const json = await res.json();
+      if (json === null && rawResponse) {
+        // 2xx tapi bukan JSON: serahkan ke caller untuk didiagnosis.
+        return { status: res.status, data: null, rawText: text };
+      }
       if (cacheKey) cacheSet(cacheKey, json);
       // Mode rawResponse: bentuk seragam dengan jalur error, supaya
       // caller cukup selalu membaca `.status` dan `.data`.
-      return rawResponse ? { status: res.status, data: json } : json;
+      return rawResponse ? { status: res.status, data: json, rawText: text } : json;
     } catch (err) {
       // Mode rawResponse: status HTTP != 2xx bukan kegagalan, tapi
       // balasan yang justru dibutuhkan caller (mis. bridge 401/403/429).
       if (rawResponse && err.status) {
-        return { status: err.status, data: err.body || null };
+        return { status: err.status, data: err.body || null, rawText: err.rawText || '' };
       }
 
       const msg = err.name === 'AbortError' ? `timeout ${timeout}ms` : err.message;
