@@ -15,7 +15,8 @@ const { requestJson, requestBuffer } = require('../lib/api');
 const { BRAND, KHODAM, KHODAM_INTRO, KHODAM_OUTRO, FLAGS, ROAST_FALLBACK, BRAT_TONES } =
   require('../lib/gmarokezData');
 const { hashCode, pick, clip } = require('../lib/format');
-const { availableProviders: aiProviders } = require('../lib/aiService');
+const aiService = require('../lib/aiService');
+const { availableProviders: aiProviders, PERSONA_CATS: aiPERSONA_CATS, listPersonas: aiPersonas } = aiService;
 const { isOwnerMsg, ownerName, OFFICIAL_NAME } = require('../lib/isOwner');
 
 const BOT_VERSION = '1.0.0';
@@ -77,10 +78,12 @@ function splitMenu(blocks, limit) {
   return out;
 }
 
-/** Footer menu (selalu di bagian terakhir). */
+/** Footer menu (selalu di bagian terakhir).
+ *  Memakai TERMS_REF (bukan string pendek) supaya rujukan S&K lengkap
+ *  dan kredit "Created by Sir-Nalole" ikut tertulis di menu. */
 const FOOTER = [
   '╭━━━━━━━━━━━━━━━━━━━━━━╮',
-  '  Ketik *.terms* untuk membaca S&K',
+  '  ' + TERMS_REF,
   '  ' + CREDIT,
   '╰━━━━━━━━━━━━━━━━━━━━━━╯',
 ].join('\n');
@@ -163,9 +166,14 @@ const menu = async (ctx) => {
     ? OWNER_VIP + "\n👋 Halo, *Creator " + OFFICIAL_NAME + "*!\n_Sistem aktif 100%, tidak ada yang kacau._"
     : '👋 Halo, *' + ctx.name + '*!\n_Ada yang bisa dibantu untuk diproses hari ini?_';
 
+  // Jumlah persona diambil dari aiService supaya menu tidak pernah
+  // salah lagi kalau persona ditambah atau dikurangi.
+  const personaCats = Object.entries(aiPERSONA_CATS)
+    .map(([k, c]) => c.emoji + ' ' + k + ' (' + aiPersonas(c).length + ')')
+    .join(' · ');
   const personaNote = geminiOn
-    ? '🤖 _Gemini AI Studio aktif_\n_Persona: default · tsundere · bapack · gamer · intel_\n_Log chat grup: RAM, 3 jam, hanya untuk .rekap_'
-    : '_Persona: default · tsundere · bapack · gamer · intel_';
+    ? '🤖 _Gemini AI Studio aktif_\n_🎭 Persona: ' + personaCats + '_\n_Log chat grup: RAM, 3 jam, hanya untuk .rekap_'
+    : '_🎭 Persona: ' + personaCats + '_';
 
   const cats = [
     {
@@ -274,10 +282,10 @@ const menu = async (ctx) => {
     {
       title: '🤖 *AI LAB*',
       hint: 'Reply pesan dengan .sum / .format kalau mau langsung dapat hasil.',
-      note: '🤖 _Gemini AI Studio aktif_\n_Persona: default · tsundere · bapack · gamer · intel_\n_Log chat grup: RAM, 3 jam, hanya untuk .sum_',
+      note: '🤖 _Gemini AI Studio aktif_\n_🎭 30 persona: umum · anime · game · ori_\n_Lihat detail: `.aimode`_',
       items: [
         '💬 *.ai* / *.ask* <teks> — chat AI',
-        '🎭 *.aimode* <mode> — ganti persona',
+        '🎭 *.aimode* <mode> — ganti persona (35 mode)',
         '📝 *.sum* / *.rekap* [n] — ringkas chat grup',
         '🎙️ *.transcribe* / *.stt* — reply voice note, jadi teks',
         '📄 *.format* — reply kode, dirapikan otomatis',

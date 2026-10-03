@@ -184,7 +184,7 @@ async function warnCmd(ctx) {
 
     const alasan = args.slice(1).join(' ').trim() || 'pelanggaran aturan grup';
     const meta = await rbac.groupMeta(ctx.sock, ctx.jid).catch(() => null);
-    const botAdmin = rbac.botIsAdmin(meta, ctx.sock && ctx.sock.userJid);
+    const botAdmin = rbac.botIsAdmin(meta, rbac.botJidOf(ctx.sock));
 
     for (const target of targets) {
       if (!g.warns[target]) g.warns[target] = { n: 0, last: '', by: ctx.sender };

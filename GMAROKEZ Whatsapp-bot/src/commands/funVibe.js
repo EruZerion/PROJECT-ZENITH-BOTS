@@ -27,6 +27,7 @@
  */
 
 const { hashCode } = require('../lib/format');
+const profile = require('../lib/userProfile');
 const {
   KHODAM, KHODAM_INTRO, KHODAM_OUTRO, FLAGS, ROAST_FALLBACK,
 } = require('../lib/gmarokezData');
@@ -45,11 +46,23 @@ function resolveTarget(ctx) {
     .concat(msg.mentionedJid || [])[0];
 
   if (mention) {
-    return { jid: mention, nama: mention.split('@')[0], mentions: [mention], sumber: 'mention' };
+    return {
+      jid: mention,
+      // Nama asli dari pushName kalau ada; kalau tidak, nomor
+      // TANPA sufiks @lid yang bikin kesannya seperti ID mentah.
+      nama: profile.displayName(msg, null, mention).name,
+      mentions: [mention],
+      sumber: 'mention',
+    };
   }
 
   if (ci && ci.participant) {
-    return { jid: ci.participant, nama: ci.participant.split('@')[0], mentions: [ci.participant], sumber: 'reply' };
+    return {
+      jid: ci.participant,
+      nama: profile.displayName(msg, null, ci.participant).name,
+      mentions: [ci.participant],
+      sumber: 'reply',
+    };
   }
 
   const teks = (ctx.rawArgs || []).join(' ').trim();
@@ -59,7 +72,9 @@ function resolveTarget(ctx) {
 
   return {
     jid: ctx.sender || null,
-    nama: ctx.name || 'kamu',
+    // ctx.name sudah dibersihkan oleh handler, tapi tetap
+    // dijaga di sini supaya funVibe aman dipanggil dari mana saja.
+    nama: ctx.name && !profile.looksLikeJid(ctx.name) ? ctx.name : profile.fallbackFor(ctx.sender),
     mentions: ctx.sender ? [ctx.sender] : [],
     sumber: 'diri-sendiri',
   };

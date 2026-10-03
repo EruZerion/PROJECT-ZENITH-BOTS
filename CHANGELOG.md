@@ -24,7 +24,158 @@ salah satu atau kedua bot dicatat di sini agar mudah ditelusuri.
 
 ---
 
-## [v1.4.0] — 2026-10-02 · AI Lab (NVIDIA NIM) & Persona Switcher
+# 📜 CHANGELOG — Project Zenith Bots
+
+Changelog induk untuk **dua** codebase di workspace ini. Setiap perubahan di
+salah satu atau kedua bot dicatat di sini agar mudah ditelusuri.
+
+| Komponen | Path | Peran |
+|---|---|---|
+| 🤖 **GMARBINI** | `GMARBINI Discord-bot/` | Bot Discord (Zenith Genesis Society [ZGSX]) + **Bridge API** (Flask) |
+| 📱 **GMAROKEZ** | `GMAROKEZ Whatsapp-bot/` | Bot WhatsApp (Baileys) — **konsumen** Bridge API |
+
+### Arsitektur singkat
+
+```
+📱 GMAROKEZ (WhatsApp)  ──HTTP POST──▶  🤖 GMARBINI Bridge API (Flask :8080)
+   .dc-profile / .dc-inventory ...             │
+                                               ▼
+                                        SQLite (player_state)
+                                     SATU-SATUNYA sumber data
+```
+
+> **Mode Read-Only (Opsi A).** Bot WA hanya *membaca* lewat bridge.
+> Tidak ada write balik ke WA, sehingga mustahil terjadi koin ganda.
+> Lihat `GMARBINI Discord-bot/ARCHITECTURE-BRIDGE.md`.
+
+---
+
+## [v1.6.0] — 2026-10-03 · Groq GPT-OSS + Persona Waifu + Chat Anti-Kaku
+
+Provider AI diganti ke **Groq `openai/gpt-oss-120b`**, persona bertambah 5
+anime cewek (total **35**), dan gaya chat rewritten supaya balasan tidak
+lagi terasa kaku dan membatasi diri.
+
+### 📱 GMAROKEZ (WhatsApp Bot)
+
+**Changed**
+- **Provider utama: Groq `openai/gpt-oss-120b`** (`.env`):
+  - `GROQ_API_KEY` diisi key Groq baru, `GROQ_MODEL=openai/gpt-oss-120b`,
+    `GROQ_REASONING_EFFORT=low` (baru).
+  - Urutan fallback jadi **Groq → Gemini → OpenRouter → NIM**.
+  - `callGroq()` sekarang mengirim `reasoning_effort` (hanya untuk model
+    gpt-oss), `top_p`, dan minimal `GROQ_MIN_TOKENS = 1400`. Tanpa ini
+    seluruh token habis untuk berpikir dan `content` keluar `null`.
+  - Fallback ke `message.reasoning` bila `content` kosong, plus pesan
+    error jelas saat `finish_reason === "length"`.
+  - Timeout Groq dinaikkan 25s → 45s (model reasoning lebih lambat).
+  - `ask()` menerima `prefer: 'openrouter'` agar urutan tetap bisa dipaksa.
+- **Gaya chat anti-kaku** (`CHAT_STYLE` di `src/lib/aiService.js`):
+  - Setiap aturan keras `Maksimal 2-3 kalimat.` di 30 persona lama
+    **dihapus**; digantikan `Panjang menyesuaikan obrolan.`
+  - `CHAT_STYLE` ditempel di `systemFor()`: panjang ikut topik, larangan
+    markdown/bullet, variasi pembuka, boleh emoji + sisipan gaul
+    (`wkwk`, `gpp`, `anjay`), reaksi dulu sebelum isi, 1 pertanyaan balik
+    per 2-3 balasan, dan prohibition mengarang fakta.
+  - `systemForStrict()` disediakan untuk command yang butuh format tetap.
+- **Blok `ANTI-HALUSINASI` di `CHAT_STYLE`**: Groq GPT-OSS cenderung
+  mengarang build/versi/skill saat medianya ambigu. Sekarang model
+  wajib tanya dulu dalam satu kalimat ("Game yang mana nih?") sebelum
+  menjawab, dan dilarang menyebut patch/build/stat yang tidak yakin.
+- `availableProviders()` sekarang **sejalan dengan chain `ask()`**
+  (Groq -> Gemini -> OpenRouter -> NIM); sebelumnya urutannya beda
+  sehingga menu menampilkan provider yang tidak dipakai duluan.
+  Pesan `no_api_key` juga diubah: `GROQ_API_KEY` disebut sebagai utama.
+- `.ai` sekarang `maxTokens: 700` + `temperature: 1` (dari 500/0.9).
+- Footer `.menu` memakai `TERMS_REF` lagi (href S&K + kredit
+  "Created by Sir-Nalole" ikut tampil), fixing 2 assertion di
+  `test-protection.js` yang sejak sebelumnya gagal.
+
+**Added**
+- **5 persona ANIME waifu** (kategori anime 10 → 15, total 30 → 35):
+  - `kotori` — Itsuka Kotori (Maou 2096): lembut & perhatian.
+  - `emilia` — Re:Zero: polos, mudah salah langkah.
+  - `megumin` — KonoSuba: chuuni teriak "Explosion!", labil di belakang.
+  - `alya` — Oshi no Ko: cerewet, sok cool, ngomong campur 3 bahasa.
+  - `takina` — Lycoris Recoil: sniper cool, tapi gugup di dalam.
+- `aiService.stripMarkdown(text)` — membuang `**bold**`, `*miring*`,
+  `__tebal__`, heading, dan blok ``` dari balasan chat. Sengaja TIDAK
+  membuang list/nomor supaya `.sidang` dan `.rekap` tetap utuh.
+- Alias baru (waifu): `maou`/`itsuka` -> kotori, `rezero` -> emilia,
+  `konosuba`/`explosion` -> megumin, `oshinoko`/`akane` -> alya,
+  `lycoris`/`inuyasaki` -> takina.
+
+**Tested**
+- Uji live ke Groq GPT-OSS: 4 persona (`default`, `dante`, `megumin`,
+  `takina`) membalas 0.7–1.4 detik, nada tiap persona terbedakan.
+- Uji live anti-hallusinasi: 3 pertanyaan game/anime ambigu ("build dia
+  itu damage-nya gede gak?") -> model balik nanya, bukan mengarang.
+- Regresi penuh: **26 suite / 1.480 test / 0 gagal** (`test-ai` 235/0,
+  `test-menu-ai` 97/0, `test-protection` 70/0). `node --check` bersih
+  untuk `aiService.js`, `ai.js`, dan `gmarokez.js`.
+
+---
+
+## [v1.5.0] — 2026-10-03 · AI Persona 30 Mode (Anime + Game + Original)
+
+Persona AI `GMAROKEZ` diperluas dari **5 → 30 mode**, dikelompokkan dalam
+empat kategori supaya `.aimode` tetap muat di WhatsApp.
+
+### 📱 GMAROKEZ (WhatsApp Bot)
+
+**Added**
+- **10 persona ANIME** — `naruto`, `sasuke`, `goku`, `vegeta`, `luffy`,
+  `saber`, `tanjiro`, `gojo`, `zoro`, `levi`.
+- **10 persona GAME** — `dante` dan `vergil` (Devil May Cry), plus
+  `kratos` (God of War), `ryu` (Street Fighter), `sonic`, `mario`,
+  `link` (Zelda), `pikachu` (Pokemon), `masterchief` (Halo),
+  `tarnished` (Elden Ring).
+- **5 persona ORIGINAL** karya sendiri — `kacap` (kacamata pelindung),
+  `barista` (analogi seduh kopi), `wokeup` (bangunin jam 3 pagi),
+  `puppy` (anjing peliharaan), `tekosi` (tetangga sepuh).
+- `aiService.resolvePersona()` + `normalizePersonaKey()` di
+  `src/lib/aiService.js`: nama yang diketik user dinormalisasi
+  (spasi/underscore/tanda baca dibuang) lalu dicocokkan ke alias dan
+  prefix unik. `.aimode dmc`, `.aimode Master Chief`, `.aimode dant`
+  semuanya ketemu persona yang benar.
+- `PERSONA_ALIASES` — 17 alias (dmc/devilmaycry → dante,
+  hadouken → ryu, bokap → bapack, zelda → link, halo → masterchief, dll).
+- `aiService.PERSONA_CATS` + `personasByCat()` — pengelompokan
+  `umum / anime / game / ori` untuk tampilan `.aimode`.
+- `npm run test:menu` untuk menjalankan `scripts/test-menu-ai.js`.
+
+**Changed**
+- `.aimode` tanpa argumen menampilkan ringkasan 4 kategori (30 mode)
+  beserta persona aktif, bukan lagi daftar panjang yang akan kena
+  limit pesan.
+- `.aimode <kategori>` (`anime`/`game`/`ori`/`umum`) menampilkan daftar
+  persona kategori itu, otomatis dipecah 12 per pesan bila nanti
+  persona bertambah banyak.
+- `systemFor()` memakai `resolvePersona()`, jadi persona tak dikenal
+  atau typo tidak lagi membuat request gagal — diam-diam jatuh ke
+  persona default.
+- Baris persona di `.menu` diambil dari `aiService` (kategori + jumlah)
+  supaya tidak perlu diubah manual setiap kali persona bertambah.
+
+**Fixed**
+- Bug di `.rekap`: prompt sekretaris grup mati sebagai kode mati karena
+  ada titik koma salah. Akibatnya `.rekap` diam-diam memakai prompt
+  "hakim persidangan" dan mengabaikan persona aktif. Sekarang
+  `system` = `systemFor(persona)` + instruksi rangkuman, dan persona
+  benar-benar berlaku.
+- Guard pagination di `.aimode`: `AIMODE_PAGE` (3500 karakter) sebagai
+  batas aman satu pesan WhatsApp.
+
+**Tests**
+- `scripts/test-ai.js` — 193 lulus / 0 gagal. Sekarang menguji 30
+  persona satu per satu, 4 kategori, 10 alias, prefix unik/ambigu,
+  keunikan tiap prompt, batas panjang jawaban, isi prompt Dante &
+  Vergil, `.aimode <kategori>`, dan alias saat ganti persona.
+- `scripts/test-menu-ai.js` — 97 lulus / 0 gagal, termasuk assertion
+  baru bahwa menu tidak lagi hardcode "5 persona".
+- Regresi 20 suite tetap hijau (semua exit 0).
+
+---## [v1.4.0] — 2026-10-02 · AI Lab (NVIDIA NIM) & Persona Switcher
 
 Sembilan command AI baru dengan fallback berantai
 NVIDIA NIM (Nemotron-3-Super-120B) -> Groq -> Gemini.

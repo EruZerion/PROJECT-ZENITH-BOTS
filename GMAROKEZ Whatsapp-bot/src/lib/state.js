@@ -3,6 +3,10 @@
 const fs = require('fs');
 const path = require('path');
 
+// userProfile butuh state, state butuh userProfile. solved dengan
+// import di dalam fungsi (setUserName), bukan di atas.
+const { looksLikeJid } = require('./userProfile');
+
 const DB_DIR = path.join(__dirname, '..', '..', 'database');
 const DB_FILE = path.join(DB_DIR, 'db.json');
 
@@ -54,10 +58,14 @@ const START_COINS = 500;
 
 function getUser(jid, name = 'Pemain') {
   const key = jid.replace(/@.*$/, '');
+  // Nama berbentuk JID (@lid, @s.whatsapp.net, atau nomor panjang)
+  // BUKAN nama orang - jangan sampai masuk ke database. Ini yang
+  // bikin bot menyapa "Halo, 58734130778358@lid!".
+  const nama = looksLikeJid(name) ? null : name;
   if (!db.users[key]) {
     db.users[key] = {
       jid: key,
-      name,
+      name: nama || 'Pemain',
       coins: START_COINS,
       wins: 0,
       losses: 0,
@@ -69,10 +77,44 @@ function getUser(jid, name = 'Pemain') {
       joinedAt: Date.now(),
     };
     save();
-  } else if (name && db.users[key].name !== name) {
-    db.users[key].name = name;
+  } else if (nama && db.users[key].name !== nama) {
+    db.users[key].name = nama;
   }
   return db.users[key];
+}
+
+/**
+ * Ambil entri user TANPA membuat baru dan tanpa menimpa nama.
+ * Dipakai userProfile agar bisa melihat nama tersimpan tanpa efek samping.
+ */
+function peekUser(jid) {
+  return db.users[String(jid || '').replace(/@.*$/, '')] || null;
+}
+
+/**
+ * Simpan nama tampilan user, dengan proteksi tambahan.
+ *
+ * Second guard: module ini butuh userProfile, sementara userProfile
+ * butuh state. Import di sini (bukan di atas) supaya tidak ada siklus.
+ */
+function setUserName(jid, name) {
+  const key = String(jid || '').replace(/@.*$/, '');
+  const bersih = String(name || '').trim();
+
+  if (!bersih || looksLikeJid(bersih)) return null;
+
+  if (!db.users[key]) {
+    db.users[key] = {
+      jid: key, name: bersih, coins: START_COINS,
+      wins: 0, losses: 0, draws: 0, games: 0, points: 0,
+      badges: [], lastDaily: 0, joinedAt: Date.now(),
+    };
+    save();
+  } else if (db.users[key].name !== bersih) {
+    db.users[key].name = bersih;
+    save();
+  }
+  return db.users[key].name;
 }
 
 function allUsers() {
@@ -232,6 +274,8 @@ process.on('SIGINT', () => {
 });
 
 module.exports = {
+  peekUser,
+  setUserName,
   getUser,
   allUsers,
   addCoins,

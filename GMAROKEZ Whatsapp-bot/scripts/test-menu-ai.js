@@ -220,7 +220,11 @@ section('1. STRUKTUR KOTAK');
     /gemini-2\.0-flash/.test(gmRaw),
     'komentar penjelasan model mati hilang?');
   ok('persona tetap lengkap',
-    ai.listPersonas().length === 5, String(ai.listPersonas().length));
+    ai.listPersonas().length === 35, String(ai.listPersonas().length));
+  ok('menu tidak hardcode jumlah persona lama',
+    !/default . tsundere . bapack . gamer . intel_/.test(gmRaw),
+    'masih ada daftar persona hardcode di menu');
+  ok('menu menyebut jumlah persona', /aimode.*35 mode/.test(menu));
 
   console.log('\n' + '='.repeat(60));
   console.log('  MENU & AI TEST: ' + pass + ' lulus, ' + fail + ' gagal');

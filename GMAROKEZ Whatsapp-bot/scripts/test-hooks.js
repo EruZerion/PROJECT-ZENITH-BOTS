@@ -190,7 +190,81 @@ section('7. FLAG LISTENER');
 }
 
 /* ============================================================ */
+section('7b. .hook RESOLVE FLAG (regression casing)');
+
+/*
+ * BUG LAMA: `.hook` men-lowercase input lalu membandingkannya
+ * langsung ke key FLAG_LABEL yang camelCase (linkEmbed, antiDelete,
+ * autoSticker). Akibatnya 3 dari 4 listener tidak bisa dinyalakan
+ * dari chat - padahal pesan errornya menyebut nama yang "tersedia".
+ *
+ * Untuk setiap listener, SEMUA variasi ejaan harus jalan.
+ */
+const flagResolve = (async () => {
+  const GRUP = 'flag-resolve@g.us';
+  const reset = () => {
+    for (const k of Object.keys(hooks.FLAG_DEFAULT)) hooks.setFlag(GRUP, k, false);
+  };
+  const input = ['linkEmbed', 'linkembed', 'LINKEMBED', 'LinkEmbed',
+    'antiDelete', 'antidelete', 'ANTI-DELETE',
+    'autoSticker', 'autosticker', 'badword', 'BADWORD'];
+  const expect = ['linkEmbed', 'linkEmbed', 'linkEmbed', 'linkEmbed',
+    'antiDelete', 'antiDelete', 'antiDelete',
+    'autoSticker', 'autoSticker', 'badword', 'badword'];
+
+  for (let i = 0; i < input.length; i++) {
+    reset();
+    const t = makeCtx([input[i], 'on'], { jid: GRUP });
+    await H.hook(t.ctx);
+    const txt = t.out.map((x) => x.text || '').join('\n');
+    ok('.hook ' + input[i] + ' -> ' + expect[i],
+      txt.includes(expect[i]) && !/tidak dikenal/.test(txt), txt.slice(0, 60));
+    ok('  flag benar-benar nyala', hooks.flagOn(GRUP, expect[i]) === true);
+  }
+
+  const alias = [['link', 'linkEmbed'], ['preview', 'linkEmbed'],
+    ['stiker', 'autoSticker'], ['sticker', 'autoSticker'],
+    ['kasar', 'badword'], ['hapus', 'antiDelete']];
+  for (const a of alias) {
+    reset();
+    const t = makeCtx([a[0], 'on'], { jid: GRUP });
+    await H.hook(t.ctx);
+    ok('alias .hook ' + a[0] + ' -> ' + a[1],
+      hooks.flagOn(GRUP, a[1]) === true
+      && !/tidak dikenal/.test(t.out.map((x) => x.text || '').join('')));
+  }
+
+  reset();
+  let t = makeCtx(['badword', 'aktif'], { jid: GRUP });
+  await H.hook(t.ctx);
+  ok('mode "aktif" = nyala', hooks.flagOn(GRUP, 'badword') === true);
+  t = makeCtx(['badword', 'mati'], { jid: GRUP });
+  await H.hook(t.ctx);
+  ok('mode "mati" = mati', hooks.flagOn(GRUP, 'badword') === false);
+
+  t = makeCtx(['ngawur', 'on'], { jid: GRUP });
+  await H.hook(t.ctx);
+  ok('nama asing tetap ditolak',
+    /tidak dikenal/.test(t.out.map((x) => x.text || '').join('')));
+
+  reset();
+  for (const k of ['antiDelete', 'linkEmbed', 'autoSticker', 'badword']) {
+    const tt = makeCtx([k, 'on'], { jid: GRUP });
+    await H.hook(tt.ctx);
+  }
+  ok('keempat listener bisa dinyalakan dari chat',
+    ['antiDelete', 'linkEmbed', 'autoSticker', 'badword']
+      .every((k) => hooks.flagOn(GRUP, k) === true),
+    JSON.stringify(hooks.flags(GRUP)));
+  reset();
+})();
+
+/* ============================================================ */
 (async () => {
+  // Section 7b jalan async; tunggu dulu supaya angkanya masuk
+  // sebelum rekap dicetak.
+  await flagResolve;
+
   section('8. REAKSI EMOJI');
 
   ok('dadu punya reaksi', Boolean(hooks.reactionFor('dadu')));
@@ -223,7 +297,8 @@ section('7. FLAG LISTENER');
 
 section('9. GAME HUB');
 
-ok('17 game terdaftar', hub._GAMES.length === 17, String(hub._GAMES.length));
+ok('18 game terdaftar', hub._GAMES.length === 18, String(hub._GAMES.length));
+ok('.king masuk hub', hub._GAMES.some((g) => g.cmd === 'king'));
 ok('semua punya cmd', hub._GAMES.every((g) => Boolean(g.cmd)));
 ok('semua punya mood', hub._GAMES.every((g) => Boolean(g.mood)));
 ok('semua punya tip', hub._GAMES.every((g) => Boolean(g.tip)));

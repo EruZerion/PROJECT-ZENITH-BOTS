@@ -353,15 +353,55 @@ const FLAG_HELP = {
     + '_Kalau bot bukan admin, pesan tidak bisa dihapus._',
 };
 
+/**
+ * Alias yang bisa diketik user -> key asli di FLAG_LABEL.
+ *
+ * BUG YANG DIPERBAIKI: sebelumnya `args[0].toLowerCase()` dibandingkan
+ * langsung ke key FLAG_LABEL yang camelCase (linkEmbed, antiDelete,
+ * autoSticker). Jadi `.hook linkEmbed on` jadi "linkembed" yang TIDAK
+ * match, dan 3 dari 4 listener tidak bisa dinyalakan dari chat sama
+ * sekali - padahal pesan errornya justru mencantumkan nama yang
+ * disebut "tersedia".
+ *
+ * Sekarang semua ejaan/casing diterima, plus alias bahasa sehari-hari.
+ */
+const FLAG_ALIAS = {
+  antidelete: 'antiDelete',
+  hapus: 'antiDelete',
+  undone: 'antiDelete',
+  linkembed: 'linkEmbed',
+  link: 'linkEmbed',
+  preview: 'linkEmbed',
+  autosticker: 'autoSticker',
+  stiker: 'autoSticker',
+  sticker: 'autoSticker',
+  badword: 'badword',
+  kasar: 'badword',
+  anti: 'badword',
+};
+
+/** Cari key asli dari input user, toleran casing + alias. */
+function resolveFlag(input) {
+  const raw = String(input || '').trim();
+  if (!raw) return null;
+  if (FLAG_LABEL[raw]) return raw;
+
+  const kecil = raw.toLowerCase().replace(/[\s_-]/g, '');
+  for (const k of Object.keys(FLAG_LABEL)) {
+    if (k.toLowerCase() === kecil) return k;
+  }
+  return FLAG_ALIAS[kecil] || null;
+}
+
 async function hookCmd(ctx) {
   try {
     if (!ctx.isGroup) return ctx.reply('⚠️ `.hook` hanya bisa di grup.');
 
     const args = ctx.rawArgs || [];
-    const key = String(args[0] || '').toLowerCase();
+    const masukan = String(args[0] || '');
 
     // Tanpa argumen = status semua flag.
-    if (!key || key === 'status') {
+    if (!masukan || masukan.toLowerCase() === 'status') {
       const f = hooks.flags(ctx.jid);
       const rows = Object.keys(FLAG_LABEL).map(
         (k) => (f[k] ? '🟢' : '⚪') + ' *' + k + '* — ' + FLAG_LABEL[k]
@@ -369,23 +409,31 @@ async function hookCmd(ctx) {
       return ctx.reply(
         '🧩 *LISTENER GRUP*\n\n'
         + rows.join('\n')
-        + '\n\nNyalakan: `.hook <nama> on`\nMatikan: `.hook <nama> off`'
+        + '\n\nNyalakan: `.hook <nama> on`'
+        + '\nMatikan: `.hook <nama> off`'
+        + '\n\n_Casing bebas: `.hook linkembed on` juga jalan._'
       );
     }
 
-    if (!FLAG_LABEL[key]) {
+    const key = resolveFlag(masukan);
+
+    if (!key) {
       return ctx.reply(
-        '❌ Nama listener tidak dikenal.\nYang tersedia: '
-        + Object.keys(FLAG_LABEL).join(', ')
+        '❌ Nama listener tidak dikenal: *' + masukan + '*\n'
+        + '\nYang tersedia:\n'
+        + Object.keys(FLAG_LABEL).map((k) => '  • *' + k + '*').join('\n')
+        + '\n\n_Alias: antidelete, link, stiker, kasar_'
       );
     }
 
     const mode = String(args[1] || '').toLowerCase();
-    if (mode !== 'on' && mode !== 'off') {
-      return ctx.reply('❌ Format: `.hook <nama> on|off`');
+    if (mode !== 'on' && mode !== 'off' && mode !== 'aktif' && mode !== 'mati') {
+      return ctx.reply(
+        '❌ Format: `.hook ' + key + ' on` atau `.hook ' + key + ' off`'
+      );
     }
 
-    const on = hooks.setFlag(ctx.jid, key, mode === 'on');
+    const on = hooks.setFlag(ctx.jid, key, mode === 'on' || mode === 'aktif');
 
     return ctx.reply(
       (on ? '🟢 *' : '🔴 *') + key + '* ' + (on ? 'dinyalakan' : 'dimatikan')

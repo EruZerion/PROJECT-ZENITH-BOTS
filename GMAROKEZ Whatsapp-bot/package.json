@@ -9,6 +9,7 @@
     "check:len": "node scripts/check-length.js",
     "test": "node scripts/test-gmarokez.js",
     "test:ai": "node scripts/test-ai.js",
+    "test:menu": "node scripts/test-menu-ai.js",
     "test:extras": "node scripts/test-extras.js",
     "test:bridge": "node scripts/test-bridge.js",
     "test:utility": "node scripts/test-utility.js",
@@ -23,7 +24,13 @@
     "test:ge": "node scripts/test-godeater.js",
     "audit:ge": "node scripts/audit-godeater.js",
     "test:wa": "node scripts/test-wa-session.js",
-    "test:wa:int": "node scripts/test-wa-integration.js"
+    "test:wa:int": "node scripts/test-wa-integration.js",
+    "test:funvibe": "node scripts/test-funvibe.js",
+    "test:profile": "node scripts/test-profile.js",
+    "test:king": "node scripts/test-king.js",
+    "test:king-cmd": "node scripts/test-king-cmd.js",
+    "test:king-handler": "node scripts/test-king-handler.js",
+    "test:identity": "node scripts/test-identity.js"
   },
   "engines": {
     "node": ">=20.0.0"

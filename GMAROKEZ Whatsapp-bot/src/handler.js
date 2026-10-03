@@ -1,12 +1,14 @@
 ﻿'use strict';
 
 const state = require('./lib/state');
+const profile = require('./lib/userProfile');
 const { clip } = require('./lib/format');
 const games = require('./games');
 const commands = require('./commands');
 const ratelimit = require('./lib/ratelimit');
-const { isOwner } = require('./lib/isOwner');
+const { isOwner, rememberOwnerJid } = require('./lib/isOwner');
 const bridgeCommands = require('./commands/discordBridge');
+const kingStore = require('./games/kingStore');
 
 /* Ambil teks pesan apa pun (teks, reply, ReactionError diabaikan) */
 function extractText(msg) {
@@ -24,13 +26,18 @@ function extractText(msg) {
   );
 }
 
-function pushName(msg) {
-  return (
-    msg.pushName ||
-    msg.participant ||
-    msg.key.participant ||
-    'Pemain'
-  );
+/**
+ * Nama pengirim untuk ditampilkan.
+ *
+ * Versi lama memakai participant, yang untuk akun LID (format
+ * identitas baru WhatsApp) sering kosong - hasilnya bot menyapa
+ * "Halo, 58734130778358@lid!". Sekarang pakai userProfile:
+ * pushName -> nama tersimpan -> nomor/sapaan ramah.
+ * JID mentah tidak pernah boleh tampil ke user.
+ */
+function pushName(msg, saved) {
+  const sender = (msg.key && msg.key.participant) || msg.participant;
+  return profile.displayName(msg, saved, sender).name;
 }
 
 const sessionKey = (jid, game) => `g:${jid}:${game}`;
@@ -53,6 +60,16 @@ async function handleMessage(sock, msg) {
   const text = extractText(msg).trim();
   if (!text) return;
 
+  /* Pelajari JID owner (LID / device) kalau akun owner mengirim
+     pesan lewat jalur yang sudah terbukti owner. Tanpa ini, akun
+     owner berformat LID akan selalu ditolak karena JID-nya tidak
+     mengandung nomor telepon. Dipanggil SEBELUM cek apa pun. */
+  try {
+    rememberOwnerJid(msg);
+  } catch (err) {
+    console.error('[owner] gagal hafal JID:', err.message);
+  }
+
   const isGroup = jid.endsWith('@g.us');
   const group = isGroup ? state.getGroup(jid) : null;
   const activePrefix = (group && group.prefix) || process.env.PREFIX || '.';
@@ -61,8 +78,11 @@ async function handleMessage(sock, msg) {
 
   const lower = body.toLowerCase();
   const sender = isGroup ? msg.key.participant : jid;
-  const name = pushName(msg);
-  const user = state.getUser(sender, name);
+// Resolusi nama: pushName -> nama tersimpan -> nomor/sapaan ramah.
+// Sekaligus menyimpan nama asli ke database kalau ketemu.
+const profil = profile.resolve(msg, state, sender);
+const name = profil.name;
+const user = profil.user;
 
   const ctx = {
     sock,
@@ -140,6 +160,28 @@ async function handleMessage(sock, msg) {
         await ctx.reply(msg);
       }
       return;
+    }
+  }
+
+  /* ---------------------------------------------------
+   *  RAJA GRUP - catat aktivitas chat
+   * ---------------------------------------------------
+   * Yang dihitung HANYA pesan teks biasa di grup:
+   *   - bukan pesan dari bot sendiri (fromMe)
+   *   - bukan command. PENTING: `body` di sini prefix-nya SUDAH
+   *     dibuang oleh stripPrefix(), jadi tidak bisa dicek dengan
+   *     body.startsWith(prefix) (selalu false). Pakai flag
+   *     `isCommand` / `isGameStart` yang sudah dihitung di atas.
+   * Poin chat juga sudah dibatasi per hari di dalam kingStore.
+   */
+  const isBotMessage = !!(msg.key && msg.key.fromMe)
+    || (!!sock.user && sender === sock.user.id)
+    || (msg.bot && msg.bot !== false);
+  if (isGroup && sender && !isBotMessage && !isCommand && !isGameStart) {
+    try {
+      kingStore.onMessage(jid, sender, name);
+    } catch (err) {
+      console.error('[king] activity error:', err.message);
     }
   }
 

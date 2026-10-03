@@ -98,12 +98,17 @@ async function aiChat(ctx) {
     }
 
     await ctx.reply('🤖 *Mikroto…*');
+    // Token besar + temperature 1 supaya jawabannya varied dan tidak
+    // terasa dibatasi (model reasoning butuh ruang berpikir juga).
     const res = await ai.ask(ai.systemFor(personaKey(ctx)), prompt, {
-      maxTokens: 500,
+      maxTokens: 700,
+      temperature: 1,
     });
     if (!res.ok) return ctx.reply(res.message);
 
-    await ctx.reply(`${res.text}\n\n_${res.engine} · ${clip('', 0)}${CREDIT}_`);
+    await ctx.reply(
+      ai.stripMarkdown(res.text) + '\n\n_' + res.engine + ' · ' + CREDIT + '_'
+    );
   } catch (err) {
     console.error('[ai] error:', err.message);
     await ctx.reply(`❌ Error: ${err.message}`);
@@ -112,57 +117,115 @@ async function aiChat(ctx) {
 
 /* ============================================================
  *  2. .aimode — ganti persona per grup/chat
+ *
+ * Sekarang ada 30 persona dalam 4 kategori (umum / anime / game / ori).
+ * Daftar panjang dipecah per kategori supaya satu pesan WhatsApp tidak
+ * kena limit. Alias dan prefix unik juga diterima (resolvePersona).
  * ============================================================ */
+
+/** Batas aman satu pesan WhatsApp (lihat clip() di src/lib/format.js). */
+const AIMODE_PAGE = 3500;
+
+/** Body daftar persona satu kategori (dipakai overview & paginasi). */
+function personaLines(catKey, page, total, activeKey) {
+  const meta = ai.PERSONA_CATS[catKey];
+  const items = ai.listPersonas(catKey);
+  const head = meta.emoji + ' *PERSONA ' + meta.label + '* (' + page + '/' + total + ')';
+  const tag = activeKey && items.some((p) => p.key === activeKey)
+    ? '\n_Aktif: ' + activeKey + '_'
+    : '';
+  return head + tag + '\n\n'
+    + items.map((p) => p.emoji + ' *' + p.key + '* — ' + p.desc).join('\n');
+}
+
+/** Ringkasan semua kategori (`.aimode` tanpa argumen). */
+function personaOverview(activeKey) {
+  const lines = ai.personasByCat().map((c) => {
+    const keys = c.items.map((p) => p.emoji + p.key).join(' · ');
+    return c.emoji + ' *' + c.label + '* (' + c.items.length + ')\n' + keys;
+  });
+  return [
+    '🎭 *PERSONA AI* — ' + ai.listPersonas().length + ' mode\n',
+    lines.join('\n\n'),
+    '',
+    'Aktif sekarang: *' + activeKey + '*',
+    'Detail: `.aimode anime` / `.aimode game` / `.aimode ori` / `.aimode umum`',
+    'Ganti: `.aimode <nama>`',
+    '_Owner-only untuk mengubah setting grup._',
+  ].join('\n');
+}
 
 async function aimodeCmd(ctx) {
   try {
     const arg = String((ctx.rawArgs || [])[0] || '').toLowerCase();
+    const active = personaKey(ctx);
 
+    // Tanpa argumen -> ringkasan semua kategori.
     if (!arg) {
-      const list = ai.listPersonas()
-        .map((p) => `${p.emoji} *${p.key}* — ${p.desc}`)
-        .join('\n');
-      return ctx.reply(
-        '🎭 *PERSONA AI*\n\n' + list +
-          `\n\nAktif sekarang: *${personaKey(ctx)}*\n` +
-          'Ganti: `.aimode <mode>`\n' +
-          '_Owner-only untuk mengubah setting grup._'
-      );
+      return ctx.reply(personaOverview(active));
     }
 
+    // .aimode list -> daftar kategori saja.
     if (arg === 'list' || arg === 'cek' || arg === 'cek2') {
-      const list = ai.listPersonas().map((p) => `${p.emoji} *${p.key}*`).join(' · ');
-      return ctx.reply(`🎭 Mode tersedia: ${list}`);
+      const cats = Object.entries(ai.PERSONA_CATS)
+        .map(([k, c]) => c.emoji + ' ' + k + ' (' + ai.listPersonas(k).length + ')')
+        .join(' · ');
+      return ctx.reply('🎭 Kategori persona: ' + cats
+        + '\nDetail: `.aimode <kategori>`');
     }
 
-    if (!ai.isValidPersona(arg)) {
+    // .aimode <kategori> -> daftar persona di kategori itu.
+    const catKey = arg.replace(/[^a-z]/g, '');
+    if (ai.PERSONA_CATS[catKey]) {
+      const items = ai.listPersonas(catKey);
+      const one = personaLines(catKey, 1, 1, active);
+      if (one.length <= AIMODE_PAGE) return ctx.reply(one);
+
+      // Kalau tetap kegedean (nanti persona nambah lagi), pecah 12 per pesan.
+      const per = 12;
+      const total = Math.ceil(items.length / per);
+      for (let k = 0; k < total; k += 1) {
+        const slice = ai.listPersonas(catKey).slice(k * per, k * per + per);
+        const meta = ai.PERSONA_CATS[catKey];
+        const head = meta.emoji + ' *PERSONA ' + meta.label + '* (' + (k + 1) + '/' + total + ')'
+          + (active && slice.some((p) => p.key === active) ? '\n_Aktif: ' + active + '_' : '');
+        await ctx.reply(head + '\n\n'
+          + slice.map((p) => p.emoji + ' *' + p.key + '* — ' + p.desc).join('\n'));
+      }
+      return undefined;
+    }
+
+    // .aimode <persona> -> ganti persona.
+    const key = ai.resolvePersona(arg);
+    if (!key) {
       return ctx.reply(
-        `❌ Persona \`${arg}\` tidak dikenal.\n` +
-          'Bisa: ' + ai.listPersonas().map((p) => `\`${p.key}\``).join(' · ')
+        '❌ Persona `' + arg + '` tidak dikenal.\n'
+        + 'Kategori: ' + Object.keys(ai.PERSONA_CATS).join(' · ')
+        + '\nCek daftar lengkap: `.aimode`'
       );
     }
 
-    // Hanya owner boleh mengubah persona grup (bisa_reset untuk semua).
+    // Hanya owner boleh mengubah persona grup.
     if (ctx.isGroup && !isOwner(ctx.sender)) {
       return ctx.reply(
-        '🔐 *Owner-only.*\n' +
-          'Persona AI untuk grup cuma bisa diubah owner.\n' +
-          'Kalau mau personal, chat pribadi dulu ya.'
+        '🔐 *Owner-only.*\n'
+        + 'Persona AI untuk grup cuma bisa diubah owner.\n'
+        + 'Kalau mau personal, chat pribadi dulu ya.'
       );
     }
 
     const g = state.getGroup(ctx.jid);
-    g.aiPersona = arg;
+    g.aiPersona = key;
     state.save();
 
-    const meta = ai.PERSONAS[arg];
+    const meta = ai.PERSONAS[key];
     await ctx.reply(
-      `🎭 Persona diganti ke *${meta.label}* ${meta.emoji}\n` +
-        `_${meta.desc}_\n\nCoba: \`.ai halo\``
+      '🎭 Persona diganti ke *' + meta.label + '* ' + meta.emoji + '\n'
+      + '_' + meta.desc + '_\n\nCoba: `.ai halo`'
     );
   } catch (err) {
     console.error('[aimode] error:', err.message);
-    await ctx.reply(`❌ Error: ${err.message}`);
+    await ctx.reply('❌ Error: ' + err.message);
   }
 }
 
@@ -198,20 +261,14 @@ async function rekapCmd(ctx) {
       ? '\nPaling aktif: ' + act.top.map((t) => `${t.name} (${t.count})`).join(', ')
       : '';
 
+    // Prompt rekap = gaya sekretaris grup + persona aktif.
+    // (Dulu ada titik koma salah sampai baris ini jadi kode mati.)
     const system =
-      'Kamu hakim kocak di persidangan grup WhatsApp. Dengarkan argumen ' +
-      'kedua pihak lalu vonis dengan gaya drama tapi lucu.\n' +
-      'Format jawaban PERSIS 3 baris bernomor, tanpa pengantar apa pun:\n' +
-      '(1) Lebih siapa: <nama>\n' +
-      '(2) Vonis: <satu kalimat punchy>\n' +
-      '(3) Sanksi: <satu kalimat komedis>\n' +
-      'Pakai bahasa Indonesia gaul.\n' +
-      'Langsung keluarkan 3 baris itu. Jangan menulis analisis, draft, ' +
-      'hitungan kalimat, atau penjelasan tambahan.';
       ai.systemFor(personaKey(ctx)) +
       ' Kamu sekarang jadi sekretaris grup. Rangkum percakapan berikut: ' +
-      'sebut topik utama, siapa yang paling aktif, keputusan/rencana yang muncul, ' +
-      'dan satu kalimat kesimpulan. Gaya tetap kocak tapi ringkas.';
+      'sebut topik utama, siapa yang paling aktif, keputusan/rencana yang ' +
+      'muncul, dan satu kalimat kesimpulan. Gaya tetap kocak tapi ringkas. ' +
+      'Jangan menulis analisis atau draft, langsung keluarkan rangkuman.';
 
     const res = await ai.ask(
       system,

@@ -31,4 +31,5 @@ module.exports = [
   require('./kiss'),
   require('./cake'),
   require('./bowling'),
+  require('./king'),
 ];

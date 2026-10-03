@@ -115,7 +115,18 @@ global.fetch = async (url) => {
 
   console.log('\n=== 3. PERSONA ===');
   const ai = require('../src/lib/aiService');
-  for (const k of ['default', 'tsundere', 'bapack', 'gamer', 'intel']) {
+
+  // 5 persona umum bawaan + 10 anime + 10 game + 5 original = 30.
+  const CORE = ['default', 'tsundere', 'bapack', 'gamer', 'intel'];
+  const ANIME = ['naruto', 'sasuke', 'goku', 'vegeta', 'luffy',
+    'saber', 'tanjiro', 'gojo', 'zoro', 'levi',
+    'kotori', 'emilia', 'megumin', 'alya', 'takina'];
+  const GAME = ['dante', 'vergil', 'kratos', 'ryu', 'sonic',
+    'mario', 'link', 'pikachu', 'masterchief', 'tarnished'];
+  const ORI = ['kacap', 'barista', 'wokeup', 'puppy', 'tekosi'];
+  const ALL = CORE.concat(ANIME, GAME, ORI);
+
+  for (const k of ALL) {
     ok(`persona ${k} valid`, ai.isValidPersona(k));
     ok(`persona ${k} punya system prompt`,
       typeof ai.systemFor(k) === 'string' && ai.systemFor(k).length > 20);
@@ -123,10 +134,131 @@ global.fetch = async (url) => {
   ok('persona tak dikenal -> false', ai.isValidPersona('nope') === false);
   ok('systemFor tak dikenal -> default',
     ai.systemFor('nope') === ai.systemFor('default'));
-  ok('listPersonas 5 mode', ai.listPersonas().length === 5,
+  ok('listPersonas 35 mode', ai.listPersonas().length === 35,
     String(ai.listPersonas().length));
   ok('setiap persona punya emoji',
     ai.listPersonas().every((p) => typeof p.emoji === 'string' && p.emoji));
+  ok('setiap persona punya desc',
+    ai.listPersonas().every((p) => typeof p.desc === 'string' && p.desc.length > 3));
+  ok('setiap persona punya kategori valid',
+    ai.listPersonas().every((p) => Object.prototype.hasOwnProperty
+      .call(ai.PERSONA_CATS, p.cat)));
+
+  console.log('\n=== 3a. KATEGORI PERSONA ===');
+  ok('kategori umum = 5', ai.listPersonas('umum').length === 5,
+    String(ai.listPersonas('umum').length));
+  ok('kategori anime = 15', ai.listPersonas('anime').length === 15,
+    String(ai.listPersonas('anime').length));
+  ok('kategori game = 10', ai.listPersonas('game').length === 10,
+    String(ai.listPersonas('game').length));
+  ok('kategori ori = 5', ai.listPersonas('ori').length === 5,
+    String(ai.listPersonas('ori').length));
+  ok('personasByCat cover 4 kategori', ai.personasByCat().length === 4);
+  ok('personasByCat isi = 35',
+    ai.personasByCat().reduce((n, c) => n + c.items.length, 0) === 35);
+
+  console.log('\n=== 3b. ALIAS & RESOLVE ===');
+  ok('alias dmc -> dante', ai.resolvePersona('dmc') === 'dante');
+  ok('alias devilmaycry -> dante', ai.resolvePersona('devilmaycry') === 'dante');
+  ok('alias bokap -> bapack', ai.resolvePersona('bokap') === 'bapack');
+  ok('alias spion -> intel', ai.resolvePersona('spion') === 'intel');
+  ok('alias hadouken -> ryu', ai.resolvePersona('hadouken') === 'ryu');
+  ok('prefix unik dant -> dante', ai.resolvePersona('dant') === 'dante');
+  ok('prefix unik nar -> naruto', ai.resolvePersona('nar') === 'naruto');
+  ok('prefix ambigu ditolak', ai.resolvePersona('s') === null);
+  ok('ruang + strip normalisasi',
+    ai.resolvePersona('Master Chief') === 'masterchief');
+  ok('systemFor hormati alias',
+    ai.systemFor('dmc') === ai.systemFor('dante'));
+
+  console.log('\n=== 3d. GAYA CHAT (anti kaku) ===');
+  ok('systemFor menambah CHAT_STYLE',
+    ai.systemFor('dante').includes(ai.CHAT_STYLE));
+  ok('systemForStrict tidak menambah CHAT_STYLE',
+    !ai.systemForStrict('dante').includes('ATURAN CARA CHAT'));
+  ok('aturan gaya chat ada', /ATURAN CARA CHAT/.test(ai.CHAT_STYLE));
+  ok('larangan markdown ada', /Jangan pakai markdown/.test(ai.CHAT_STYLE));
+  ok('larangan pembuka monoton ada',
+    /Variasikan pembuka/.test(ai.CHAT_STYLE));
+  ok('aturan antib.alibaba orang ada',
+    /balik nanya/.test(ai.CHAT_STYLE));
+  ok('SEMUA persona bebas dari "Maksimal N kalimat"',
+    ai.listPersonas().every((p) => !/Maksimal \d+(-?\d+)? kalimat/.test(p.system)),
+    ai.listPersonas().filter((p) => /Maksimal \d+(-?\d+)? kalimat/.test(p.system))
+      .map((p) => p.key).join(','));
+  ok('CHAT_STYLE yang mengatur panjang, bukan persona',
+    /Panjang jawaban mengikuti topik/.test(ai.CHAT_STYLE));
+
+  console.log('\n=== 3d2. ALIAS WAIFU ===');
+  const WAIFU_ALIAS = {
+    maou: 'kotori', itsuka: 'kotori',
+    rezero: 'emilia', konosuba: 'megumin', explosion: 'megumin',
+    oshinoko: 'alya', akane: 'alya',
+    lycoris: 'takina', inuyasaki: 'takina',
+  };
+  for (const [alias, key] of Object.entries(WAIFU_ALIAS)) {
+    ok('alias ' + alias + ' -> ' + key,
+      ai.resolvePersona(alias) === key,
+      String(ai.resolvePersona(alias)));
+  }
+  ok('prefix unik takina', ai.resolvePersona('tak') === 'takina');
+  ok('prefix unik megumin', ai.resolvePersona('meg') === 'megumin');
+  ok('prefix unik alya', ai.resolvePersona('aly') === 'alya');
+  ok('prefix unik kotori', ai.resolvePersona('kot') === 'kotori');
+
+  console.log('\n=== 3e. STRIP MARKDOWN ===');
+  const md = ai.stripMarkdown;
+  ok('buang **bold**', md('a **tebal** b') === 'a tebal b', md('a **tebal** b'));
+  ok('buang *miring*', md('a *miring* b') === 'a miring b', md('a *miring* b'));
+  ok('buang __tebal__', md('a __tebal__ b') === 'a tebal b', md('a __tebal__ b'));
+  ok('buang heading', md('# Judul\nteks') === 'Judul\nteks', md('# Judul\nteks'));
+  ok('LIST tetap utuh (sidang/rekap butuh)',
+    md('(1) outperform\n(2) vonis') === '(1) outperform\n(2) vonis',
+    md('(1) outperform\n(2) vonis'));
+  ok('aman untuk teks biasa', md('halo dunia') === 'halo dunia');
+
+  console.log('\n=== 3f. GROQ GPT-OSS ===');
+  ok('default model = openai/gpt-oss-120b',
+    /openai\/gpt-oss-120b/.test(ai.GROQ_MODEL), ai.GROQ_MODEL);
+  const prevGroqKey = process.env.GROQ_API_KEY;
+  process.env.GROQ_API_KEY = 'gsk-test-groq';
+  for (const k of Object.keys(require.cache)) {
+    if (k.includes('aiService')) delete require.cache[k];
+  }
+  const aiGroq = require('../src/lib/aiService');
+  ok('groq ada di daftar provider saat ada key',
+    aiGroq.availableProviders().includes('Groq'),
+    aiGroq.availableProviders().join(','));
+  ok('model groq = GPT-OSS', /gpt-oss/i.test(aiGroq.GROQ_MODEL), aiGroq.GROQ_MODEL);
+  // Kembalikan supaya section 4 (fallback chain) tidak ikut terpengaruh.
+  process.env.GROQ_API_KEY = prevGroqKey === undefined ? '' : prevGroqKey;
+  for (const k of Object.keys(require.cache)) {
+    if (k.includes('aiService')) delete require.cache[k];
+  }
+  ok('GROQ_URL OpenAI-compatible',
+    /api\.groq\.com\/openai\/v1\/chat\/completions/.test(ai.GROQ_URL || ''),
+    ai.GROQ_URL);
+  ok('minimum token Groq cukup untuk reasoning',
+    ai.GROQ_MIN_TOKENS >= 1000, String(ai.GROQ_MIN_TOKENS));
+
+  console.log('\n=== 3c. ISI PROMPT ===');
+  ok('Dante prompt menyebut Devil May Cry',
+    /DEVIL MAY CRY/i.test(ai.systemFor('dante')));
+  ok('Vergil prompt menyebut Devil May Cry',
+    /DEVIL MAY CRY/i.test(ai.systemFor('vergil')));
+  ok('Dante & Vergil beda prompt',
+    ai.systemFor('dante') !== ai.systemFor('vergil'));
+  ok('Naruto prompt menyebut Uzumaki', /UZUMAKI/i.test(ai.systemFor('naruto')));
+  ok('Gojo prompt menyebut GOJO', /GOJO/i.test(ai.systemFor('gojo')));
+  ok('semua prompt menyebut GMAROKEZ',
+    ai.listPersonas().every((p) => /GMAROKEZ/i.test(p.system)));
+  ok('tidak ada persona yang mengunci jumlah kalimat',
+    ai.listPersonas().every((p) => !/\d+\s*kalimat/i.test(p.system)),
+    ai.listPersonas().filter((p) => /\d+\s*kalimat/i.test(p.system))
+      .map((p) => p.key).join(','));
+  ok('semua prompt unik (tidak ada duplikat)',
+    new Set(ai.listPersonas().map((p) => p.system)).size
+      === ai.listPersonas().length);
 
   console.log('\n=== 3b. KONFIGURASI GEMINI (hasil uji nyata) ===');
   const aiCfg = require('../src/lib/aiService');
@@ -250,6 +382,35 @@ global.fetch = async (url) => {
   const modeList = out.join(' ');
   ok('daftar persona tampil', /tsundere/.test(modeList) && /bapack/.test(modeList));
   ok('tampilkan mode aktif', /aktif/i.test(modeList));
+  ok('ringkasan tampilkan 4 kategori',
+    /UMUM/.test(modeList) && /ANIME/.test(modeList)
+    && /GAME/.test(modeList) && /ORIGINAL/.test(modeList));
+  ok('ringkasan tampilkan jumlah mode', /35 mode/.test(modeList));
+  ok('ringkasan muat 1 pesan WhatsApp', modeList.length <= 3500,
+    String(modeList.length));
+
+  // .aimode <kategori> menampilkan persona kategori itu.
+  out.length = 0;
+  await commands.aimode(makeCtx('aimode anime'));
+  const animeList = out.join(' ');
+  ok('.aimode anime list',
+    /naruto/.test(animeList) && /levi/.test(animeList)
+    && /takina/.test(animeList) && /megumin/.test(animeList));
+  ok('.aimode anime tidak campur kategori umum',
+    !/\*bapack\*/.test(animeList) && !/\*intel\*/.test(animeList),
+    animeList.slice(0, 80));
+  ok('.aimode anime muat 1 pesan', animeList.length <= 3500,
+    String(animeList.length));
+
+  // Alias harus bisa dipakai untuk mengganti persona.
+  out.length = 0;
+  await commands.aimode(makeCtx('aimode dmc', { isGroup: false }));
+  ok('alias dmc mengganti persona ke dante',
+    /Dante/.test(out.join(' ')), out.join(' ').slice(0, 100));
+  out.length = 0;
+  await commands.aimode(makeCtx('aimode Vergil', { isGroup: false }));
+  ok('nama dengan huruf besar + spasi diterima',
+    /Vergil/.test(out.join(' ')), out.join(' ').slice(0, 100));
 
   out.length = 0;
   await commands.aimode(makeCtx('aimode modesalah'));

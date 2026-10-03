@@ -42,6 +42,7 @@ const GAMES = [
   { cmd: 'balapan', name: 'Balapan', mood: 'balapan', energy: 2, tip: 'Kecepatan' },
   { cmd: 'undian', name: 'Undian', mood: 'grup', energy: 2, tip: 'Giveaway random' },
   { cmd: 'bowling', name: 'Bowling', mood: 'klasik', energy: 1, tip: '10 frame' },
+  { cmd: 'king', name: 'Raja Grup', mood: 'grup', energy: 2, tip: 'Poin tertinggi jadi raja' },
 ];
 
 /** Emoji per mood - biar cepat dipindai mata. */
