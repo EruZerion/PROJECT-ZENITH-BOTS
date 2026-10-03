@@ -97,7 +97,7 @@ async function aiChat(ctx) {
       return ctx.reply(ai.ask('x', 'y').message);
     }
 
-    await ctx.reply('🤖 *Mikroto…*');
+    await ctx.reply('🤖 *Berpendidikan Tinggi…*');
     // Token besar + temperature 1 supaya jawabannya varied dan tidak
     // terasa dibatasi (model reasoning butuh ruang berpikir juga).
     const res = await ai.ask(ai.systemFor(personaKey(ctx)), prompt, {
