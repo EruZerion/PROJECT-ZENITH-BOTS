@@ -31,6 +31,7 @@ const scheduler = require('./src/lib/scheduler');
 const groupAdmin = require('./src/commands/groupAdmin');
 const groupTools = require('./src/commands/groupTools');
 const smartHooks = require('./src/listeners/hooks');
+const adminTools = require('./src/commands/adminTools');
 
 /* ============================================================
  *  DECRYPT SELF-HEAL
@@ -274,6 +275,12 @@ async function start() {
 
   // Pengingat piket tiap pagi 07:00 WIB.
   const sched = scheduler.start(sock);
+    // Timer .silent yang masih aktif akan dilanjutkan setelah restart.
+    try {
+      await adminTools.resumeMutes(sock);
+    } catch (e) {
+      console.warn('[index] gagal resume timer silent:', e.message);
+    }
   if (!sched.ok) console.warn('[scheduler] tidak aktif:', sched.reason);
 
   return sock;

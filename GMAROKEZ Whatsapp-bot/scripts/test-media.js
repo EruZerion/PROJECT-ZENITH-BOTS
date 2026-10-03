@@ -259,7 +259,10 @@ section('8. .qr MEMANG MENGHASILKAN PNG');
     const t = makeCtx([]);
     await commands.menu(t.ctx);
     const menu = t.out.join('\n');
-    ok('menu punya blok MEDIA', menu.includes('MEDIA, INFO & UTILITY'));
+    // Nama kategori diubah jadi "MEDIA & UTILITY" (tanpa ", INFO")
+// karena .wiki dan .cuaca sudah dipindah ke CARI & INFO.
+ok('menu punya blok MEDIA', menu.includes('MEDIA & UTILITY'),
+  'kategori MEDIA tidak ketemu');
     ok('menu sebut wiki', menu.includes('wiki'));
     ok('menu sebut cuaca', menu.includes('cuaca'));
     ok('semua pesan menu < 3800', t.out.every((x) => x.length < 3800),

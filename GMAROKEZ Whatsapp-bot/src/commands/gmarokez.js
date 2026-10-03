@@ -111,7 +111,10 @@ function box(cats) {
       out.push((i === items.length - 1 ? " ╰ " : " ├ ") + line);
     });
     out.push("╰━━━━━━━━━━━━━━━━━━━━━━━━");
-    // Catatan kategori (mis. credit bridge) ditaruh tepat di bawah kotaknya.
+    // Petunjuk "langkah selanjutnya" ditaruh tepat di bawah kotaknya.
+    // Ini yang membedakan menu yang MEMBANTU dari menu yang sekadar
+    // daftar: user jadi tahu harus ngapain setelah baca.
+    if (cat.hint) out.push("  ↪ " + cat.hint);
     if (cat.note) out.push(cat.note);
     out.push("");
   }
@@ -166,156 +169,210 @@ const menu = async (ctx) => {
 
   const cats = [
     {
-      title: "🎮 *HUB GAMES*",
+      title: '🛣️ *ADMIN & MODERASI*',
+      hint: 'Semua ini butuh kamu sebagai admin grup. Untuk setelan yang mengubah grup (nama, link, buka-tutup), bot juga harus punya role Admin.',
+      note: '_Tidak bisa dipakai di PM. Bot yang bukan admin tetap bisa kirim teguran tapi tidak bisa menghapus/kick._',
       items: [
-        "⚔️ *.suit* — suit duel 1v1",
-        "🎲 *.dadu* — lempar dadu + betting",
-        "🪙 *.koin* — coin flip + streak",
-        "🎰 *.slot* — mesin jackpot",
-        "🔢 *.tebab* — tebak angka 1-100",
-        "🧮 *.matematika* — duel hitung cepat",
-        "❌ *.tic* — tic tac toe",
-        "🪢 *.hangman* — tebak kata",
-        "🔤 *.anagram* — susun kata",
-        "🧠 *.memory* — memory card",
-        "💡 *.kuis* — kuis pengetahuan",
-        "🎭 *.truthdare* — truth or dare",
-        "👥 *.familyfeud* — family feud",
-        "👤 *.siapa* — tebak tokoh",
-        "🏎️ *.balapan* — balapan kecepatan",
-        "🎁 *.undian* — undian / giveaway",
-        "🎳 *.bowling* — bowling 10 frame",
+        '🛣️ *.adminlist* — daftar admin grup',
+        'U0001F5D6️ *.groupinfo* — nama, member, fitur bot yang aktif',
+        '⚠️ *.warn* <@user> <alasan> — teguran (3x = dikeluarkan)',
+        '✅ *.unwarn* <@user> — lepas satu teguran',
+        'U0001F4CB *.warnlist* — lihat siapa yang ditegur',
+        'U0001F510 *.grpopen* / *.grpclose* — buka / tutup chat grup',
+        'U0001F507 *.silent* 30m — tutup chat 30 menit, auto buka lagi',
+        '✏️ *.setname* <nama> — ganti nama grup',
+        'U0001F4DD *.setdesc* <teks> — ganti deskripsi grup',
+        'U0001F517 *.linkgroup* — ambil link undangan',
+        'U0001F504 *.revoke* — batalkan link lama, buat yang baru',
+        'U0001F5D3️ *.poll* <tanya> | a | b | c — buat polling',
+        'U0001F6D1 *.leave* — bot keluar dari grup (perlu konfirmasi)',
       ],
     },
     {
-      title: "🗡️ *GOD EATER — FENRIR*",
+      title: '🎮 *HUB GAMES*',
+      hint: 'Ketik .games untuk daftar + tips tiap game, atau .games acak buat rekomendasi.',
       items: [
-        "🏢 *.counter* — meja resepsionis",
-        "👾 *.hunt* <aragami> — sortie battle",
-        "🏛️ *.lobby* create/join — co-op 4p",
-        "👥 *.party* add/remove",
-        "💻 *.norn* — terminal NORN (profil)",
-        "📖 *.aragami* [nama] — db kelemahan",
-        "🛠️ *.craft* <nama> — rakit God Arc",
-        "⚙️ *.loadout* <slot> — pasang senjata",
-        "📦 *.inv* — Supply Depot",
-        "☕ *.rest* — pulihkan Field Energy",
-        "🪖 *.supply* — jatah harian",
-        "🎮 *.train* — simulasi VR Anagura",
+        '🎯 *.games* — daftar lengkap, filter: .games duel / .games grup',
+        '🎲 *.games acak* — rekomendasi 3 game buat kamu',
+        '⚔️ *.suit* — suit duel 1v1 (paling ramai)',
+        '🎲 *.dadu* — lempar dadu + betting koin',
+        '🪙 *.koin* — coin flip, bisa ngejar streak',
+        '🎰 *.slot* — mesin jackpot',
+        '🔢 *.tebak* — tebak angka 1-100',
+        '🧮 *.matematika* — duel hitung cepat',
+        '👥 *.familyfeud* — family feud, paling asyik rame-rame',
+        '🎭 *.truthdare* — truth or dare',
+        '❌ *.tic* — tic tac toe',
+        '🪢 *.hangman* — tebak kata',
+        '🔤 *.anagram* — susun kata',
+        '🧠 *.memory* — memory card',
+        '💡 *.kuis* — kuis pengetahuan umum',
+        '👤 *.siapa* — tebak tokoh',
+        '🏎️ *.balapan* — balapan kecepatan',
+        '🎁 *.undian* — undian / giveaway',
+        '🎳 *.bowling* — bowling 10 frame'
       ],
     },
     {
-      title: "🖼️ *MEDIA, INFO & UTILITY*",
+      title: '🔎 *CARI & INFO*',
+      hint: 'Semua pencarian_*_butuh judul TEKS. Contoh: .anime naruto, .resep pasta',
+      note: '🤖 _Gemini AI Studio aktif_\n'
+        + '_Cache 30 menit, jangan nanya judul yang sama berulang._',
       items: [
-        "📚 *.wiki* <topik> — artikel + gambar",
-        "🌤️ *.cuaca* <kota> — cuaca realtime",
-        "🌐 *.ssweb* <url> — screenshot web",
-        "📲 *.qr* <teks> — buat QR Code",
-        "🔍 *.ocr* — teks dari reply gambar",
+        '🎬 *.anime* <judul> — info anime: skor, episode, studio',
+        '📖 *.manga* <judul> — manga (MangaDex)',
+        '📗 *.manhwa* <judul> — khusus manhwa Korea',
+        '🎧 *.song* <judul> — info lagu + lirik',
+        '🎵 *.lyrics* <judul> — lirik saja',
+        '📚 *.wiki* <topik> — artikel + gambar',
+        '📖 *.kbbi* <kata> — arti kata (Wikipedia)',
+        '🕌 *.jadwalsholat* <kota> — jadwal sholat',
+        '🎮 *.deal* <judul> — harga diskon game',
+        'ℹ️ *.game* <judul> — genre, developer, rilis',
+        '🍳 *.resep* <makanan> — bahan + langkah (masakan Barat)',
+        '🔎 *.sauce* — reply screenshot anime, cari judulnya'
       ],
     },
     {
-      title: "🔎 *CARI & INFO*",
+      title: '👥 *GRUP TOOLS*',
+      hint: 'Semua ini harus di dalam grup. ADMIN/OWNER untuk .welcomer & .hook',
+      note: '_Tidak ada yang aktif diam-diam: semuanya mati sampai kamu nyalakan._',
       items: [
-        "🎬 *.anime* <judul> — info anime",
-        "📖 *.kbbi* <kata> — arti kata + kelas kata",
-        "🕌 *.jadwalsholat* <kota> — jadwal sholat",
+        '🧩 *.hook* — status semua listener grup',
+        '🔗 *.hook linkEmbed on* — link X jadi kartu preview',
+        '🗑️ *.hook antiDelete on* — pulihkan pesan terhapus',
+        '🖼️ *.hook autoSticker on* — foto jadi stiker otomatis',
+        '🛡️ *.badword* — filter kata kasar, 3x teguran = kick',
+        '💤 *.afk* <alasan> — auto hilang saat kamu ngomong lagi',
+        '📢 *.hidetag* <pesan> — tag semua member',
+        '🎯 *.totag* — reply + mention',
+        '👋 *.welcomer* on/off — sapaan join/leave',
+        '🚫 *.antilink* on/off — hapus link di grup',
+        '⏰ *.piket* remind on — pengingat tiap 07:00 WIB'
       ],
     },
     {
-      title: "👥 *GRUP TOOLS*",
+      title: '🤖 *AI LAB*',
+      hint: 'Reply pesan dengan .sum / .format kalau mau langsung dapat hasil.',
+      note: '🤖 _Gemini AI Studio aktif_\n_Persona: default · tsundere · bapack · gamer · intel_\n_Log chat grup: RAM, 3 jam, hanya untuk .sum_',
       items: [
-        "💤 *.afk* <alasan> — status AFK otomatis",
-        "📢 *.hidetag* <pesan> — tag semua",
-        "🎯 *.totag* — reply + mention",
-        "👋 *.welcomer* on/off — sapaan join/leave",
-        "🚫 *.antilink* on/off — hapus link",
-        "⏰ *.piket* remind on — auto 07:00",
+        '💬 *.ai* / *.ask* <teks> — chat AI',
+        '🎭 *.aimode* <mode> — ganti persona',
+        '📝 *.sum* / *.rekap* [n] — ringkas chat grup',
+        '🎙️ *.transcribe* / *.stt* — reply voice note, jadi teks',
+        '📄 *.format* — reply kode, dirapikan otomatis',
+        '📥 *.mentions* — riwayat orang yang nytag owner',
+        '⚖️ *.sidang* @a @b — sidang kocak',
+        '🔮 *.cekhalu* @user — analisis chat',
+        '🌐 *.translate* <teks> — decode slang'
       ],
     },
     {
-      title: "🎵 *MUSIK & INFO LAGU*",
+      title: '🗡️ *GOD EATER — FENRIR*',
+      hint: 'Mulai dari .fenrir, lalu .counter untuk terima Aragami baru sortie.',
       items: [
-        "🎧 *.song* <judul> — info & lirik",
+        '🗡️ *.fenrir* — status karakter',
+        '🏢 *.counter* — meja resepsionis',
+        '👾 *.hunt* <aragami> — sortie battle',
+        '🏛️ *.lobby* create/join — co-op 4p',
+        '👥 *.party* add/remove',
+        '💻 *.norn* — terminal NORN (profil)',
+        '📖 *.aragami* [nama] — db kelemahan',
+        '🛠️ *.craft* <nama> — rakit God Arc',
+        '⚙️ *.loadout* <slot> — pasang senjata',
+        '📦 *.inv* — Supply Depot',
+        '☕ *.rest* — pulihkan Field Energy',
+        '🪖 *.supply* — jatah harian',
+        '🎮 *.train* — simulasi VR Anagura'
       ],
     },
     {
-      title: "📢 *GROUP & COMMUNITY*",
+      title: '🖼️ *MEDIA & UTILITY*',
+      hint: '_balasan>_gambar perlu *reply* ke gambarnya.',
       items: [
-        "🔊 *.sound* <nama> — VN soundboard",
-        "📜 *.listsound* — daftar suara",
-        "🕵️ *.gossip* @t <pesan> — pesan anonim",
-        "🎮 *.mabar* <game> <slot> — lobby",
-        "💸 *.splitbill* <total> @tag — patungan",
-        "💬 *.qc* — reply jadi gambar quote",
-        "📅 *.piket* — jadwal piket grup",
+        '📸 *.ssweb* <url> — screenshot web',
+        '📲 *.qr* <teks> — buat QR Code',
+        '🔍 *.ocr* — reply gambar, jadi teks',
+        '🌤️ *.cuaca* <kota> — cuaca realtime'
       ],
     },
     {
-      title: "🤖 *AI LAB* 🌟",
+      title: '🎨 *CREATOR TOOLS*',
+      hint: 'Syarat: grup + kakak harus admin grup.',
       items: [
-        "💬 *.ai* / *.ask* <teks> — chat AI",
-        "🎭 *.aimode* <mode> — ganti persona",
-        "📝 *.rekap* [n] — ringkas chat grup",
-        "⚖️ *.sidang* @a @b — sidang kocak",
-        "🔮 *.cekhalu* @user — analisis chat",
-        "🌐 *.translate* <teks> — decode slang",
+        '🖼️ *.sticker* / *.s* — gambar jadi stiker',
+        '🏷️ *.stiker* <atas> | <bawah> — watermark',
+        '⏰ *.reminder* <waktu> <pesan>',
+        '📢 *.ronda* <pesan> — tag semua',
+        '🤖 *.simi* <pesan> — chatbot kocak',
+        '👩‍❤️‍👨 *.pasangan* <A> & <B> — weton',
+        '🌉 *.bridge* — status Discord'
       ],
-      note: personaNote,
     },
     {
-      title: "🎨 *CREATOR TOOLS*",
+      title: '📢 *GROUP & COMMUNITY*',
+      hint: 'Pakai ini buat bikin grup rame, bukan buat spam.',
       items: [
-        "🖼️ *.sticker* / *.s* — gambar jadi stiker",
-        "🏷️ *.stiker* <atas> | <bawah> — watermark",
-        "⏰ *.reminder* <waktu> <pesan>",
-        "📢 *.ronda* <pesan> — tag semua",
-        "🤖 *.simi* <pesan> — chatbot kocak",
-        "👩‍❤️‍👨 *.pasangan* <A> & <B> — weton",
-        "🌉 *.bridge* — status Discord",
+        '🔊 *.sound* <nama> — VN soundboard',
+        '📜 *.listsound* — daftar suara',
+        '🕵️ *.gossip* @t <pesan> — pesan anonim',
+        '🎮 *.mabar* <game> <slot> — lobby',
+        '💸 *.splitbill* <total> @tag — patungan',
+        '💬 *.qc* — reply jadi gambar quote',
+        '📅 *.piket* — jadwal piket grup'
       ],
     },
     {
       title: '🌌 *ZENITH GATEWAY (DISCORD)*',
+      hint: 'Butuh koneksi Discord aktif. Cek .bridge kalau gagal.',
+      note: '_GMAROKEZ ⇄ GMARBINI • Project Zenith_',
       items: [
         '💳 *.dc-profile* — kartu citizen ZGSX',
         '🎒 *.dc-inventory* — tas & resource',
         '🏦 *.dc-bank* — dompet vs bank',
         '🛒 *.dc-shop* — daftar item toko',
         '🏆 *.dc-lb* — leaderboard hunter',
-        '📑 *.dc-cmd* — menu lengkap GMARBINI',
+        '📑 *.dc-cmd* — menu lengkap GMARBINI'
       ],
-      note: '_GMAROKEZ ⇄ GMARBINI • Project Zenith_',
     },
     {
-      title: "🎭 *FUN & VIBE*",
+      title: '🎭 *FUN & VIBE*',
+      hint: 'Untuk isen gruplagi sepi. Literally.',
       items: [
-        "👻 *.cekkhodam* <nama> — aura khodam",
-        "🔥 *.roastwa* <target> — roasting AI",
-        "🚩 *.redflag* <nama> — cek red flag",
-        "🟩 *.brat* <teks> — stiker brat",
-        "📊 *.rate* <nama> — rate 0-10",
-        "💋 *.ciuman* <nama> — ciuman virtual",
-        "🎂 *.cake* <nama> — kue + ucapan",
-        "👑 *.owner* — profil pembuat",
-        "ℹ️ *.info* — status bot",
-        "📜 *.terms* / *.sk* — S&K",
+        '👻 *.cekkhodam* <nama> — aura khodam',
+        '🔥 *.roastwa* <target> — roasting AI',
+        '🚩 *.redflag* <nama> — cek red flag',
+        '🟩 *.brat* <teks> — stiker brat',
+        '📊 *.rate* <nama> — rate 0-10',
+        '💋 *.ciuman* <nama> — ciuman virtual',
+        '🎂 *.cake* <nama> — kue + ucapan',
+        '👑 *.owner* — profil pembuat',
+        'ℹ️ *.info* — status bot',
+        '📜 *.terms* — S&K'
       ],
     },
   ];
 
+
   // Menu dipecah per kategori supaya tidak pernah melewati 1 pesan.
   // Header + sapaan di bagian pertama, footer di bagian terakhir.
+  // personaNote TIDAK lagi di-push di sini: dia sudah jadi `note`
+  // milik kategori AI LAB. Kalau di-push dua kali, catatan yang
+  // sama muncul di dua tempat.
   const blocks = [head, greet].concat(catBlocks(cats));
-  if (personaNote) blocks.push(personaNote);
 
   const chunks = splitMenu(blocks);
   for (let i = 0; i < chunks.length; i++) {
     const last = i === chunks.length - 1;
-    const parts = [];
-    if (last) parts.push(FOOTER);
-    if (isBoss && last) parts.push(OWNER_SECRET);
-    parts.push(chunks[i]);
+
+    // Urutan: isi dulu, baru footer. Kalau footer ditaruh dulu,
+    // pembaca mengira menu sudah selesai sebelum daftar command
+    // selesai dibaca - itu yang bikin menu terasa membingungkan.
+    const parts = [chunks[i]];
+    if (last) {
+      if (isBoss) parts.push(OWNER_SECRET);
+      parts.push(FOOTER);
+    }
     await ctx.reply(parts.join('\n\n'));
   }
   return undefined;

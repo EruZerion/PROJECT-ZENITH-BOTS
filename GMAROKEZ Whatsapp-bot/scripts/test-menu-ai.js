@@ -78,12 +78,38 @@ section('1. STRUKTUR KOTAK');
   ok('pakai ujung kotak di baris akhir', menu.includes(' ╰ '));
 
   section('2. KATEGORI WAJIB ADA');
-  const CATS = ['HUB GAMES', 'GOD EATER', 'MEDIA, INFO & UTILITY',
-    'MUSIK & INFO LAGU', 'GROUP & COMMUNITY', 'AI LAB',
+  // .song sengaja dipindah ke CARI & INFO, jadi tab MUSIK dihapus.
+  const CATS = ['HUB GAMES', 'GOD EATER', 'MEDIA & UTILITY',
+    'CARI & INFO', 'GRUP TOOLS', 'GROUP & COMMUNITY', 'AI LAB',
     'CREATOR TOOLS', 'ZENITH GATEWAY', 'FUN & VIBE'];
   for (const name of CATS) {
     ok('kategori ' + name, menu.includes(name));
   }
+  ok('tab MUSIK lama sudah tidak ada',
+    !menu.includes('MUSIK & INFO LAGU'), 'masih ada tab lama');
+
+  section('2b. COMMAND BARU MUNCUL DI MENU');
+  const BARU = ['games', 'hook', 'badword', 'transcribe', 'stt', 'sum',
+    'format', 'mentions', 'deal', 'game', 'resep', 'manga', 'manhwa',
+    'sauce'];
+  for (const c of BARU) {
+    ok('menu menyebut .' + c, menu.includes('*.' + c + '*'),
+      'tidak ada di menu');
+  }
+
+  section('2c. SETIAP KATEGORI PUNYA PETUNJUK LANJUT');
+  // Semua kategori harus punya `hint` supaya user tahu harus ngapain
+  // setelah baca. Kotak yang tanpa petunjuk = daftar yang tidak membantu.
+  const kotak = menu.split('╭━━━ ').slice(1);
+  let tanpaHint = 0;
+  for (const k of kotak) {
+    if (!/↪ /.test(k)) {
+      tanpaHint += 1;
+      console.log('      (tanpa hint: ' + k.slice(0, 40).replace(/\n/g, ' ') + ')');
+    }
+  }
+  ok('tidak ada kategori tanpa petunjuk', tanpaHint === 0,
+    tanpaHint + ' kategori tanpa hint');
 
   section('3. COMMAND PENTING MUNCUL');
   const CMDS = ['wiki', 'cuaca', 'ssweb', 'qr', 'ocr', 'song',

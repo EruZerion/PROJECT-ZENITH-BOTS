@@ -15,7 +15,10 @@ const utility = require('./utility');
 const song = require('./song');
 const groupAdmin = require('./groupAdmin');
 const smartHooks = require('./smartHooks');
+const systemTools = require('./systemTools');
+const adminTools = require('./adminTools');
 const gameHub = require('./gameHub');
+const searchTools = require('./searchTools');
 const media = require('./media');
 const lookup = require('./lookup');
 const groupTools = require('./groupTools');
@@ -37,7 +40,10 @@ module.exports = {
   ...media,
   ...groupAdmin,
   ...smartHooks,
+  ...adminTools,
+  ...systemTools,
   ...gameHub,
+  ...searchTools,
   ...groupTools,
   ...lookup,
   BRIDGE_ALIAS: discordBridge.BRIDGE_ALIAS,

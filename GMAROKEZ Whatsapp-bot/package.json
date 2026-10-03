@@ -16,6 +16,8 @@
     "test:media": "node scripts/test-media.js",
     "test:search": "node scripts/test-search.js",
     "test:hooks": "node scripts/test-hooks.js",
+    "test:rbac": "node scripts/test-rbac.js",
+    "test:admin": "node scripts/test-admin.js",
     "test:bridge:live": "node scripts/test-live-bridge.js",
     "test:ge": "node scripts/test-godeater.js",
     "audit:ge": "node scripts/audit-godeater.js",

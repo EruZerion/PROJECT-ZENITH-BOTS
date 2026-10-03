@@ -288,8 +288,15 @@ section('9. COMMAND (validasi input)');
 
   const t2 = makeCtx();
   await commands.menu(t2.ctx);
-  ok('menu punya blok MUSIK', t2.out.join('\n').includes('MUSIK & INFO LAGU'));
-  ok('menu sebut song', t2.out.join('\n').includes('song'));
+  const menuTxt = t2.out.join('\n');
+  // .song sengaja dipindah dari tab MUSIK ke CARI & INFO, jadi tab
+  // "MUSIK & INFO LAGU" dihapus dan .song harus ada di CARI & INFO.
+  ok('tab MUSIK lama dihapus', !menuTxt.includes('MUSIK & INFO LAGU'),
+    'masih ada tab MUSIK');
+  ok('menu punya blok CARI & INFO', menuTxt.includes('CARI & INFO'));
+  ok('.song ada di CARI & INFO',
+    menuTxt.includes('*.song* <judul>'), '.song tidak tampil di CARI & INFO');
+  ok('menu sebut song', menuTxt.includes('song'));
   // Menu dipecah jadi beberapa pesan; cek tiap pesan.
   ok('semua pesan menu < 3800', t2.out.every((x) => x.length < 3800),
     'total ' + t2.out.join('\n').length + ' dalam ' + t2.out.length + ' pesan');
