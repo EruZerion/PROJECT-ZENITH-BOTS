@@ -46,10 +46,10 @@ const ELEMENT = {
 
 /* ---------- Ramalan per rentang persen ---------- */
 const RAMALAN = [
-  { min: 0, max: 24, text: 'Konflik。basi. Jalur ini perlu ekstensi mental.' },
-  { min: 25, max: 44, text: 'Awalnya ribet, tapi ada women separuh jalan. Sabar aja.' },
+  { min: 0, max: 24, text: 'Konflik. Basi. Jalur ini perlu ekstensi mental.' },
+  { min: 25, max: 44, text: 'Awalnya ribet, tapi ada separuh jalan. Sabar aja.' },
   { min: 45, max: 59, text: 'Middle ground. Nggak ada drama, tapi nggak ada drama juga.' },
-  { min: 60, max: 74, text: 'Lumayan sinkron. Commute dan komunikasi adalah kunci.' },
+  { min: 60, max: 74, text: 'Lumayan sinkron. Perjalanan dan komunikasi adalah kunci.' },
   { min: 75, max: 89, text: 'Strong connection. Tapi jangan sampai sombong.' },
   { min: 90, max: 99, text: 'Jarang ada pasangan kayak gini. Jaga baik-baik.' },
   { min: 100, max: 100, text: '100%. Super langka. Jaga baik-baik.' },

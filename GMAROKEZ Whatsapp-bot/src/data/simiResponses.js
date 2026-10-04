@@ -18,7 +18,7 @@ module.exports = [
       'Hai juga! Selamat datang, Room Service',
       'Halo! Sila masuk, silakan duduk, chai-nya udah diseduh',
       'Oh ada tamu. Duduk dulu di lounge.',
-      'Hai bos! Apa kabar? fought galeدية buat life.',
+      'Hai bos! Apa kabar? SemogaStages buat life.',
       'Halo! Kalau butuh tolong, bilang aja.',
     ],
   },

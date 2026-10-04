@@ -134,7 +134,7 @@ global.fetch = async (url) => {
   ok('persona tak dikenal -> false', ai.isValidPersona('nope') === false);
   ok('systemFor tak dikenal -> default',
     ai.systemFor('nope') === ai.systemFor('default'));
-  ok('listPersonas 35 mode', ai.listPersonas().length === 35,
+  ok('listPersonas punya >100 mode', ai.listPersonas().length > 100,
     String(ai.listPersonas().length));
   ok('setiap persona punya emoji',
     ai.listPersonas().every((p) => typeof p.emoji === 'string' && p.emoji));
@@ -145,17 +145,23 @@ global.fetch = async (url) => {
       .call(ai.PERSONA_CATS, p.cat)));
 
   console.log('\n=== 3a. KATEGORI PERSONA ===');
-  ok('kategori umum = 5', ai.listPersonas('umum').length === 5,
-    String(ai.listPersonas('umum').length));
-  ok('kategori anime = 15', ai.listPersonas('anime').length === 15,
-    String(ai.listPersonas('anime').length));
-  ok('kategori game = 10', ai.listPersonas('game').length === 10,
-    String(ai.listPersonas('game').length));
-  ok('kategori ori = 5', ai.listPersonas('ori').length === 5,
-    String(ai.listPersonas('ori').length));
-  ok('personasByCat cover 4 kategori', ai.personasByCat().length === 4);
-  ok('personasByCat isi = 35',
-    ai.personasByCat().reduce((n, c) => n + c.items.length, 0) === 35);
+  const TOTAL = ai.listPersonas().length;
+  for (const cat of Object.keys(ai.PERSONA_CATS)) {
+    ok('kategori ' + cat + ' ada isinya', ai.listPersonas(cat).length > 0,
+      String(ai.listPersonas(cat).length));
+  }
+  ok('jumlah kategori = jumlah yang terdaftar',
+    Object.keys(ai.PERSONA_CATS).length === ai.personasByCat().length,
+    Object.keys(ai.PERSONA_CATS).length + ' vs ' + ai.personasByCat().length);
+  ok('semua kategori punya minimal 1 persona',
+    ai.personasByCat().every((c) => c.items.length > 0),
+    ai.personasByCat().filter((c) => !c.items.length).map((c) => c.cat).join(','));
+  ok('personasByCat isi = total',
+    ai.personasByCat().reduce((n, c) => n + c.items.length, 0) === TOTAL,
+    String(TOTAL));
+  ok('jumlah kategori tidak melebihi total',
+    Object.keys(ai.PERSONA_CATS)
+      .every((c) => ai.listPersonas(c).length <= TOTAL));
 
   console.log('\n=== 3b. ALIAS & RESOLVE ===');
   ok('alias dmc -> dante', ai.resolvePersona('dmc') === 'dante');
@@ -385,7 +391,8 @@ global.fetch = async (url) => {
   ok('ringkasan tampilkan 4 kategori',
     /UMUM/.test(modeList) && /ANIME/.test(modeList)
     && /GAME/.test(modeList) && /ORIGINAL/.test(modeList));
-  ok('ringkasan tampilkan jumlah mode', /35 mode/.test(modeList));
+  ok('ringkasan tampilkan jumlah mode',
+    new RegExp(TOTAL + ' mode').test(modeList), modeList.slice(0, 60));
   ok('ringkasan muat 1 pesan WhatsApp', modeList.length <= 3500,
     String(modeList.length));
 
@@ -399,8 +406,10 @@ global.fetch = async (url) => {
   ok('.aimode anime tidak campur kategori umum',
     !/\*bapack\*/.test(animeList) && !/\*intel\*/.test(animeList),
     animeList.slice(0, 80));
-  ok('.aimode anime muat 1 pesan', animeList.length <= 3500,
-    String(animeList.length));
+  ok('.aimode anime dipaginasi jadi beberapa pesan', out.length > 1,
+    String(out.length));
+  ok('tiap pesan .aimode anime muat 1 pesan WA',
+    out.every((m) => m.length <= 3500), String(Math.max(...out.map((m) => m.length))));
 
   // Alias harus bisa dipakai untuk mengganti persona.
   out.length = 0;

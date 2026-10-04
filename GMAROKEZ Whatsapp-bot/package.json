@@ -31,7 +31,15 @@
     "test:king": "node scripts/test-king.js",
     "test:king-cmd": "node scripts/test-king-cmd.js",
     "test:king-handler": "node scripts/test-king-handler.js",
-    "test:identity": "node scripts/test-identity.js"
+    "test:identity": "node scripts/test-identity.js",
+    "test:persona": "node scripts/test-persona.js",
+    "test:menai": "node scripts/test-menu-ai.js",
+    "check:personas": "node scripts/check-personas.js",
+    "test:vibe": "node scripts/test-vibe.js",
+    "check:text": "node scripts/check-text.js",
+    "test:suki": "node scripts/test-suki.js",
+    "test:meme": "node scripts/test-meme.js",
+    "test:bond": "node scripts/test-bond.js"
   },
   "engines": {
     "node": ">=20.0.0"

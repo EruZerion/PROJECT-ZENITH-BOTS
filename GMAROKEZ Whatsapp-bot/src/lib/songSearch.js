@@ -368,7 +368,7 @@ async function searchSong(query) {
     } catch (_) { /* lirik opsional, jangan gagalkan pencarian */ }
   }
 
-  // Year dari iTunes Track；metadata terbaik datang dari LRCLIB, year masih null.
+  // Year dari iTunes Track; metadata terbaik datang dari LRCLIB, year masih null.
   return { found: true, track: best, candidates: merged.slice(0, 5) };
 }
 

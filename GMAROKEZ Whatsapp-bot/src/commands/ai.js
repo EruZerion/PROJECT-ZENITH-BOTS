@@ -98,110 +98,249 @@ async function aiChat(ctx) {
     }
 
     await ctx.reply('🤖 *Berpendidikan Tinggi…*');
+
+    // Jalur utama: persona + identitas user + memori jangka panjang +
+    // obrolan terakhir + mood + jam. Ini yang bikin bot ingat siapa
+    // yang ngobrol dengannya dan terasa hidup, bukan kaku tiap pesan.
+    //
     // Token besar + temperature 1 supaya jawabannya varied dan tidak
     // terasa dibatasi (model reasoning butuh ruang berpikir juga).
-    const res = await ai.ask(ai.systemFor(personaKey(ctx)), prompt, {
-      maxTokens: 700,
-      temperature: 1,
-    });
+    const res = await ai.generatePersonaResponse(
+      {
+        jid: ctx.sender || ctx.jid,
+        userName: ctx.name,
+        message: prompt,
+        personaKey: personaKey(ctx),
+        isGroup: ctx.isGroup,
+      },
+      { maxTokens: 700, temperature: 1 }
+    );
     if (!res.ok) return ctx.reply(res.message);
 
-    await ctx.reply(
-      ai.stripMarkdown(res.text) + '\n\n_' + res.engine + ' · ' + CREDIT + '_'
-    );
+    // Kirim bertahap: balasan panjang dipecah jadi beberapa bubble
+    // dengan jeda di antaranya, supaya terasa seperti orang yang
+    // memang sedang ngetik pesan (lihat lib/chatVibe.js).
+    await sendBubbles(ctx, res);
+
   } catch (err) {
     console.error('[ai] error:', err.message);
     await ctx.reply(`❌ Error: ${err.message}`);
   }
 }
 
-/* ============================================================
- *  2. .aimode — ganti persona per grup/chat
+/**
+ * Kirim bubble satu per satu dengan jeda proporsional.
  *
- * Sekarang ada 30 persona dalam 4 kategori (umum / anime / game / ori).
- * Daftar panjang dipecah per kategori supaya satu pesan WhatsApp tidak
- * kena limit. Alias dan prefix unik juga diterima (resolvePersona).
+ * Footer (nama engine + credit) hanya ditempel ke bubble terakhir,
+ * jadi tidak tertulis berulang di tiap pesan.
+ */
+async function sendBubbles(ctx, res) {
+  const bubbles = Array.isArray(res.bubbles) && res.bubbles.length
+    ? res.bubbles
+    : [res.text];
+  const delays = Array.isArray(res.delays) ? res.delays : [];
+
+  for (let i = 0; i < bubbles.length; i += 1) {
+    const last = i === bubbles.length - 1;
+    const body = last ? bubbles[i] + '\n\n_' + res.engine + ' · ' + CREDIT + '_' : bubbles[i];
+    await ctx.reply(body);
+
+    // Jangan tunggu setelah bubble terakhir.
+    if (!last) {
+      const d = Math.max(200, Math.min(2600, delays[i] || 500));
+      await new Promise((r) => setTimeout(r, d));
+    }
+  }
+}
+
+/* ============================================================
+ *  2. .aimode — lihat & ganti persona per grup/chat
+ *
+ *  Dua arah:
+ *   - DAFTAR  : `.aimode`, `.aimode anime`, `.aimode cewe`,
+ *               `.aimode cowo`, `.aimode judul genshin`,
+ *               `.aimode cari <kata>`
+ *   - GANTI   : `.aimode <nama persona>`
+ *
+ *  Karakter dari judul yang sama dijajarkan dalam satu blok
+ *  (lihat ai.personasByTitle) supaya mudah dipindai — posisi yang
+ *  sama tidak bertebaran acak.
+ *
+ *  Alias dan prefix unik juga diterima (resolvePersona), termasuk
+ *  alias judul: `.aimode jjk` -> gojo, `.aimode genshin` -> zhongli.
  * ============================================================ */
 
 /** Batas aman satu pesan WhatsApp (lihat clip() di src/lib/format.js). */
-const AIMODE_PAGE = 3500;
+const AIMODE_PAGE = 3400;
 
-/** Body daftar persona satu kategori (dipakai overview & paginasi). */
-function personaLines(catKey, page, total, activeKey) {
-  const meta = ai.PERSONA_CATS[catKey];
-  const items = ai.listPersonas(catKey);
-  const head = meta.emoji + ' *PERSONA ' + meta.label + '* (' + page + '/' + total + ')';
-  const tag = activeKey && items.some((p) => p.key === activeKey)
-    ? '\n_Aktif: ' + activeKey + '_'
-    : '';
-  return head + tag + '\n\n'
-    + items.map((p) => p.emoji + ' *' + p.key + '* — ' + p.desc).join('\n');
+/** Emoji penanda gender, dipakai di daftar. */
+const GENDER_MARK = { cewe: '♀️', cowo: '♂️', campur: '⚧' };
+
+/**
+ * Satu blok persona, dikelompokkan per judul.
+ * @param {object} filter {cat, gender, title, q}
+ * @param {string} aktifKey persona yang sedang dipakai
+ */
+function personaByTitleLines(filter, aktifKey, judul) {
+  const groups = ai.personasByTitle(filter);
+  const out = [];
+
+  for (const g of groups) {
+    // Kalau user minta judul tertentu, hanya blok itu yang tampil.
+    if (judul && g.title.toLowerCase() !== judul.toLowerCase()) continue;
+
+    const marks = [];
+    if (g.cowo) marks.push('♂️' + g.cowo);
+    if (g.cewe) marks.push('♀️' + g.cewe);
+    const badge = marks.length ? ' ' + marks.join('  ') : '';
+
+    out.push('*' + g.title + '*' + badge);
+    for (const p of g.items) {
+      const aktif = p.key === aktifKey ? ' ✅' : '';
+      out.push('  ' + GENDER_MARK[p.gender] + ' ' + p.emoji + ' *' + p.key + '* — ' + p.desc + aktif);
+    }
+    out.push('');
+  }
+  return out.join('\n').trim();
 }
 
-/** Ringkasan semua kategori (`.aimode` tanpa argumen). */
+/**
+ * Ringkasan semua kategori (`.aimode` tanpa argumen).
+ */
 function personaOverview(activeKey) {
   const lines = ai.personasByCat().map((c) => {
-    const keys = c.items.map((p) => p.emoji + p.key).join(' · ');
+    const keys = c.items.map((p) => p.emoji + p.key).join(' ');
     return c.emoji + ' *' + c.label + '* (' + c.items.length + ')\n' + keys;
   });
+
+  const gender = Object.entries(ai.PERSONA_GENDERS).map(([k, g]) =>
+    g.emoji + ' ' + g.label.toLowerCase() + ' (' + ai.listPersonas({ gender: k }).length + ')'
+  ).join(' · ');
+
   return [
     '🎭 *PERSONA AI* — ' + ai.listPersonas().length + ' mode\n',
     lines.join('\n\n'),
     '',
+    '👥 ' + gender,
+    '',
     'Aktif sekarang: *' + activeKey + '*',
-    'Detail: `.aimode anime` / `.aimode game` / `.aimode ori` / `.aimode umum`',
+    'Detail: `.aimode anime` · `.aimode game` · `.aimode cewe`',
+    'Cari: `.aimode cari <kata>`',
     'Ganti: `.aimode <nama>`',
     '_Owner-only untuk mengubah setting grup._',
   ].join('\n');
 }
 
+/**
+ * Kirim daftar panjang dalam beberapa pesan supaya tidak kena limit.
+ */
+async function sendPaged(ctx, header, body) {
+  const lines = body.split('\n');
+  const chunks = [];
+  let cur = [];
+  for (const l of lines) {
+    // Judul (baris yang tidak diawali spasi) selalu mulai chunk baru
+    // supaya blok per judul tidak terpotong di tengah.
+    const isTitle = l && !/^\s/.test(l);
+    const candidate = cur.concat([l]).join('\n');
+    if (candidate.length + header.length > AIMODE_PAGE && cur.length && !isTitle) {
+      chunks.push(cur.join('\n'));
+      cur = [l];
+    } else {
+      cur.push(l);
+    }
+  }
+  if (cur.length) chunks.push(cur.join('\n'));
+
+  for (let i = 0; i < chunks.length; i += 1) {
+    const suffix = chunks.length > 1 ? ' (' + (i + 1) + '/' + chunks.length + ')' : '';
+    await ctx.reply(header + suffix + '\n\n' + chunks[i]);
+  }
+}
+
+/**
+ * Daftar hasil filter (kategori / gender / judul / cari).
+ */
+async function sendFiltered(ctx, filter, activeKey, judulLabel) {
+  const items = ai.listPersonas(filter);
+  if (!items.length) {
+    return ctx.reply('🔍 Tidak ada persona untuk ' + judulLabel + '.');
+  }
+
+  const meta = filter.cat ? ai.PERSONA_CATS[filter.cat] : null;
+  const head = (meta ? meta.emoji + ' ' : '') + '*' + judulLabel + '* (' + items.length + ')';
+  const aktif = items.some((p) => p.key === activeKey) ? '\n_Aktif: ' + activeKey + '_' : '';
+
+  await sendPaged(ctx, head + aktif, personaByTitleLines(filter, activeKey, filter.title));
+  return undefined;
+}
+
 async function aimodeCmd(ctx) {
   try {
-    const arg = String((ctx.rawArgs || [])[0] || '').toLowerCase();
+    const raw = String((ctx.rawArgs || [])[0] || '').toLowerCase();
     const active = personaKey(ctx);
 
-    // Tanpa argumen -> ringkasan semua kategori.
-    if (!arg) {
+    // Tanpa argumen -> ringkasan.
+    if (!raw) {
       return ctx.reply(personaOverview(active));
     }
 
-    // .aimode list -> daftar kategori saja.
-    if (arg === 'list' || arg === 'cek' || arg === 'cek2') {
+    // .aimode list -> daftar kategori + gender.
+    if (raw === 'list' || raw === 'cek' || raw === 'cek2') {
       const cats = Object.entries(ai.PERSONA_CATS)
-        .map(([k, c]) => c.emoji + ' ' + k + ' (' + ai.listPersonas(k).length + ')')
+        .map(([k, c]) => c.emoji + ' ' + k + ' (' + ai.listPersonas({ cat: k }).length + ')')
         .join(' · ');
-      return ctx.reply('🎭 Kategori persona: ' + cats
-        + '\nDetail: `.aimode <kategori>`');
+      const genders = Object.entries(ai.PERSONA_GENDERS)
+        .map(([k, g]) => g.emoji + ' ' + k + ' (' + ai.listPersonas({ gender: k }).length + ')')
+        .join(' · ');
+      return ctx.reply('🎭 Kategori: ' + cats
+        + '\n👥 Gender: ' + genders
+        + '\n\nDetail: `.aimode <kategori>` · `.aimode <gender>`'
+        + '\nCari: `.aimode cari <kata>`');
     }
 
-    // .aimode <kategori> -> daftar persona di kategori itu.
-    const catKey = arg.replace(/[^a-z]/g, '');
-    if (ai.PERSONA_CATS[catKey]) {
-      const items = ai.listPersonas(catKey);
-      const one = personaLines(catKey, 1, 1, active);
-      if (one.length <= AIMODE_PAGE) return ctx.reply(one);
+    // .aimode cari <kata> -> pencarian bebas.
+    if (raw === 'cari' || raw === 'find' || raw === 'search') {
+      const q = String((ctx.rawArgs || []).slice(1).join(' ') || '').trim();
+      if (!q) return ctx.reply('🔍 Cara pakai: `.aimode cari <kata>`\nContoh: `.aimode cari genshin`');
+      return sendFiltered(ctx, { q }, active, 'cari "' + q + '"');
+    }
 
-      // Kalau tetap kegedean (nanti persona nambah lagi), pecah 12 per pesan.
-      const per = 12;
-      const total = Math.ceil(items.length / per);
-      for (let k = 0; k < total; k += 1) {
-        const slice = ai.listPersonas(catKey).slice(k * per, k * per + per);
-        const meta = ai.PERSONA_CATS[catKey];
-        const head = meta.emoji + ' *PERSONA ' + meta.label + '* (' + (k + 1) + '/' + total + ')'
-          + (active && slice.some((p) => p.key === active) ? '\n_Aktif: ' + active + '_' : '');
-        await ctx.reply(head + '\n\n'
-          + slice.map((p) => p.emoji + ' *' + p.key + '* — ' + p.desc).join('\n'));
+    // .aimode judul <judul> -> semua karakter dari satu judul.
+    if (raw === 'judul' || raw === 'title') {
+      const q = String((ctx.rawArgs || []).slice(1).join(' ') || '').trim();
+      if (!q) return ctx.reply('🎬 Cara pakai: `.aimode judul <judul>`\nContoh: `.aimode judul genshin`');
+      // Cocokkan judul yang mengandung kata kunci (case-insensitive).
+      const titles = [...new Set(ai.listPersonas().map((p) => p.title))]
+        .filter((t) => t.toLowerCase().includes(q.toLowerCase()));
+      if (!titles.length) {
+        return ctx.reply('🔍 Judul "' + q + '" tidak ada.\nCoba: `.aimode` untuk lihat daftar.');
       }
-      return undefined;
+      return sendFiltered(ctx, { title: titles[0] }, active, titles[0]);
+    }
+
+    // .aimode <kategori> -> daftar per kategori.
+    const catKey = raw.replace(/[^a-z]/g, '');
+    if (ai.PERSONA_CATS[catKey]) {
+      return sendFiltered(ctx, { cat: catKey }, active, 'PERSONA ' + ai.PERSONA_CATS[catKey].label);
+    }
+
+    // .aimode <gender> -> daftar per gender.
+    const genderKey = raw.replace(/[^a-z]/g, '');
+    if (ai.PERSONA_GENDERS[genderKey]) {
+      const g = ai.PERSONA_GENDERS[genderKey];
+      return sendFiltered(ctx, { gender: genderKey }, active, g.emoji + ' ' + g.label);
     }
 
     // .aimode <persona> -> ganti persona.
-    const key = ai.resolvePersona(arg);
+    const key = ai.resolvePersona(raw);
     if (!key) {
       return ctx.reply(
-        '❌ Persona `' + arg + '` tidak dikenal.\n'
-        + 'Kategori: ' + Object.keys(ai.PERSONA_CATS).join(' · ')
-        + '\nCek daftar lengkap: `.aimode`'
+        '❌ Persona `' + raw + '` tidak dikenal.\n'
+        + 'Kategori: ' + Object.keys(ai.PERSONA_CATS).join(' · ') + '\n'
+        + 'Gender: ' + Object.keys(ai.PERSONA_GENDERS).join(' · ') + '\n'
+        + 'Cari: `.aimode cari <kata>`\n'
+        + 'Daftar lengkap: `.aimode`'
       );
     }
 
@@ -218,10 +357,18 @@ async function aimodeCmd(ctx) {
     g.aiPersona = key;
     state.save();
 
+    // Ingat persona ini di memori user (dipakai untuk sapaan).
+    try {
+      require('../lib/aiMemory').setPersona(state, ctx.sender, key);
+    } catch (_) { /* memori opsional */ }
+
     const meta = ai.PERSONAS[key];
+    const genderMeta = ai.PERSONA_GENDERS[meta.gender] || ai.PERSONA_GENDERS.campur;
     await ctx.reply(
       '🎭 Persona diganti ke *' + meta.label + '* ' + meta.emoji + '\n'
-      + '_' + meta.desc + '_\n\nCoba: `.ai halo`'
+      + '_' + meta.desc + '_\n'
+      + genderMeta.emoji + ' ' + meta.title
+      + '\n\nCoba: `.ai halo`'
     );
   } catch (err) {
     console.error('[aimode] error:', err.message);
@@ -492,6 +639,100 @@ async function cekhaluCmd(ctx) {
   }
 }
 
+
+/* ============================================================
+ *  7. .panggil / .ingat / .lupa — bindungan persona relasi
+ *
+ *  Persona relasi jadi terasa dekat kalau mereka memanggil
+ *  user dengan nama panggilan yang benar dan ingat hal-hal
+ *  kecil. Data itu DICISI USER lewat command ini — bot tidak
+ *  pernah mengarang kenangan sendiri.
+ * ============================================================ */
+
+/** Hanya persona relasi yang punya bindungan. */
+function relPersonaKey(ctx) {
+  const key = personaKey(ctx);
+  const p = ai.PERSONAS[key];
+  return p && p.relPack ? key : null;
+}
+
+/**
+ * .panggil <nama>  -> set panggilan untuk persona relasi aktif
+ * .ingat <catatan> -> tambah catatan kecil
+ * .lupa            -> hapus semua bindungan persona ini
+ */
+async function panggilCmd(ctx) {
+  try {
+    const cmd = String((ctx.rawArgs || [])[0] || '').toLowerCase();
+    const rest = (ctx.rawArgs || []).slice(1).join(' ').trim();
+    const memory = require('../lib/aiMemory');
+    const state = require('../lib/state');
+    const jid = ctx.sender || ctx.jid;
+
+    const key = relPersonaKey(ctx);
+    if (!key) {
+      return ctx.reply(
+        '(ง •_•)ง Persona aktif bukan persona relasi.' + '\n'
+        + 'Coba dulu `.aimode ibu` / `.aimode pacar` / `.aimode gebetan`.',
+      );
+    }
+    const nama = ai.PERSONAS[key].label;
+
+    if (cmd === 'lupa' || cmd === 'reset' || cmd === 'hapus') {
+      const bersih = memory.clearBond(state, jid, key);
+      const pesan = bersih
+        ? `Lupa ${nama} sudah bersih.\nDia mulai lagi dari awal bareng kamu.`
+        : 'Belum ada apa-apa untuk dilupakan.';
+      return ctx.reply(pesan);
+    }
+
+    if (cmd === 'panggil' || cmd === 'panggilan' || cmd === 'call') {
+      if (!rest) {
+        const cur = memory.readBond(state, jid, key);
+        const isi = cur.panggil || '(belum ada, pakai bawaan)';
+        return ctx.reply(
+          `Nama panggilan untuk ${nama}:\n\n_${isi}_\n\n`
+          + 'Ganti dengan: `.panggil <nama>`',
+        );
+      }
+      const bond = memory.setBond(state, jid, key, { panggil: rest });
+      return ctx.reply(
+        `Baik. Mulai sekarang ${nama} manggil kamu: ${bond.panggil}\n`
+        + '_Ulangi kapan saja dengan `.panggil <nama>`._',
+      );
+    }
+
+    if (cmd === 'ingat' || cmd === 'note' || cmd === 'catat') {
+      if (!rest) {
+        const cur = memory.readBond(state, jid, key);
+        const daftar = cur.catatan.length
+          ? cur.catatan.map((c, i) => (i + 1) + '. ' + c).join('\n')
+          : '_Belum ada._';
+        return ctx.reply(
+          `Yang ${nama} ingat tentang kamu:\n\n${daftar}\n\n`
+          + 'Tambah dengan: `.ingat <catatan>`',
+        );
+      }
+      const bond = memory.setBond(state, jid, key, { catatan: rest });
+      const baru = bond.catatan[bond.catatan.length - 1];
+      return ctx.reply(
+        `Dicatat: _${baru}_\n`
+        + `_${nama} akan ingat ini. Lihat semua: `.ingat`_`,
+      );
+    }
+    return ctx.reply(
+      'Cara pakai:' + '\n'
+      + '`.panggil <nama>` - nama panggilan' + '\n'
+      + '`.ingat <catatan>` - simpan catatan kecil' + '\n'
+      + '`.ingat` - lihat semua catatan' + '\n'
+      + '`.lupa` - hapus semuanya untuk ' + nama,
+    );
+  } catch (err) {
+    console.error('[panggil] error:', err.message);
+    await ctx.reply('❌ Error: ' + err.message);
+  }
+}
+
 module.exports = {
   ai: aiChat,
   ask: aiChat,
@@ -502,8 +743,12 @@ module.exports = {
   translate: translateCmd,
   gaul: translateCmd,
   cekhalu: cekhaluCmd,
+  panggil: panggilCmd,
+  ingat: panggilCmd,
+  lupa: panggilCmd,
   // helpers untuk test
   _isProtectedTarget: isProtectedTarget,
   _mentionedJids: mentionedJids,
   _personaKey: personaKey,
+  _relPersonaKey: relPersonaKey,
 };

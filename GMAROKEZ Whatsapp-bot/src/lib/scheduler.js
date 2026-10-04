@@ -6,7 +6,7 @@
  * ============================================================
  *
  *  node-cron v4 (320KB, tanpa dependency) dipasang hanya untuk ini.
- *  Kalau modulnya tidak ada, bot tetap jalan; pengingat просто
+ *  Kalau modulnya tidak ada, bot tetap jalan; pengingat tetap
  *  tidak aktif dan `.piket` menjawab apa adanya.
  *
  *  Zona waktu: Asia/Jakarta. node-cron mengikuti TZ sistem, jadi kalau

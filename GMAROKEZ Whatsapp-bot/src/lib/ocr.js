@@ -21,7 +21,7 @@
  *  - Worker dibuat LAZY (baru saat `.ocr` pertama dipakai), supaya
  *    bot yang tidak memakai OCR tetap ringan.
  *  - Worker dipakai BERULAI, bukan satu worker per request — buat
- *    worker baru tiap 调用 butuh 0.7s + 70MB tiap kali.
+ *    worker baru tiap panggilan butuh 0.7s + 70MB tiap kali.
  *  - Worker ditutup otomatis setelah idle, supaya RAM balik.
  */
 
@@ -33,7 +33,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
 /** Batas dimensi gambar. */
 const MAX_SIDE = 2000;
 
-/** Bahasa: Indonesia + Inggris (angka & nama собственные sering English). */
+/** Bahasa: Indonesia + Inggris (angka & nama sering English). */
 const LANGS = 'ind+eng';
 
 let _worker = null;

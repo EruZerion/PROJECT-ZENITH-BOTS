@@ -217,7 +217,7 @@ async function sswebCmd(ctx) {
  *  .qr
  * ============================================================ */
 
-/** Batas aman QR (versi最高 v40 memuat ~4296 byte). */
+/** Batas aman QR (versi tertinggi v40 memuat ~4296 byte). */
 const QR_MAX = 900;
 
 async function qrCmd(ctx) {

@@ -63,7 +63,7 @@ ok('rapatkan baris kosong', !/\n{3,}/.test(A.cleanDesc('a\n\n\n\n\nb')));
 ok('null aman', A.cleanDesc(null) === '');
 
 section('2. ANIME: PILIH JUDUL');
-ok('English우선', A.pickTitle({ english: 'EN', romaji: 'RO', native: 'JP' }) === 'EN');
+ok('English punya prioritas', A.pickTitle({ english: 'EN', romaji: 'RO', native: 'JP' }) === 'EN');
 ok('fallback romaji', A.pickTitle({ romaji: 'RO', native: 'JP' }) === 'RO');
 ok('fallback native', A.pickTitle({ native: 'JP' }) === 'JP');
 ok('tanpa judul aman', A.pickTitle(null) === 'Tanpa Judul');

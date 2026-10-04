@@ -9,7 +9,7 @@
  *  .sum                 -> ringkasan chat grup (Gemini)
  *  .format              -> rapikan kode (Gemini)
  *  .mentions            -> riwayat mention owner (khusus owner)
- *  .hook <flag> on/off  ->开关 listener per grup
+ *  .hook <flag> on/off  -> nyalakan/matikan listener per grup
  *  .badword on/off      -> filter kata kasar
  */
 
@@ -136,7 +136,7 @@ const SUM_SYSTEM = [
   'Tugasmu merangkum percakapan jadi poin-poin penting.',
   'Aturan:',
   '- Maksimal 6 poin, tiap poin 1 baris singkat.',
-  '- Sebut siapa yang的话题 utama kalau relevan (pakai nama).',
+  '- Sebut siapa yang jadi topik utama kalau relevan (pakai nama).',
   '- Jika ada keputusan atau tugas, tandai dengan ✅.',
   '- Jika ada yang lucu/seru, tandai dengan 😂 (maksimal 1).',
   '- Jangan mengarang. Kalau tidak ada isi, balas: [belum ada pembicaraan].',
@@ -333,7 +333,7 @@ async function mentionsCmd(ctx) {
 }
 
 /* ============================================================
- *  .hook <flag> on/off —开关 listener per grup
+ *  .hook <flag> on/off — nyalakan/matikan listener per grup
  * ============================================================ */
 
 const FLAG_LABEL = {

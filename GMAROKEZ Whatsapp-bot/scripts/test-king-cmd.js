@@ -150,7 +150,7 @@ console.log('\n=== KING COMMAND ===');
     ok('help menyebut decay', /decay|twirkis|dipotong/i.test(t));
   }
 
-  /* --- balance。数 yang tampil sesuai store --- */
+  /* --- balance yang tampil sesuai store --- */
   {
     const c = mockCtx('628111', 'Andi', ['help']);
     await king.execute(c);

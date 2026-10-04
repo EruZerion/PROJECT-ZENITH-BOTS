@@ -166,6 +166,7 @@ const menu = async (ctx) => {
     ? OWNER_VIP + "\n👋 Halo, *Creator " + OFFICIAL_NAME + "*!\n_Sistem aktif 100%, tidak ada yang kacau._"
     : '👋 Halo, *' + ctx.name + '*!\n_Ada yang bisa dibantu untuk diproses hari ini?_';
 
+  const aiPersonaTotal = aiPersonas().length;
   // Jumlah persona diambil dari aiService supaya menu tidak pernah
   // salah lagi kalau persona ditambah atau dikurangi.
   const personaCats = Object.entries(aiPERSONA_CATS)
@@ -285,7 +286,7 @@ const menu = async (ctx) => {
       note: '🤖 _Gemini AI Studio aktif_\n_🎭 30 persona: umum · anime · game · ori_\n_Lihat detail: `.aimode`_',
       items: [
         '💬 *.ai* / *.ask* <teks> — chat AI',
-        '🎭 *.aimode* <mode> — ganti persona (35 mode)',
+        '🎭 *.aimode* <mode> — ganti persona (' + aiPersonaTotal + ' mode)',
         '📝 *.sum* / *.rekap* [n] — ringkas chat grup',
         '🎙️ *.transcribe* / *.stt* — reply voice note, jadi teks',
         '📄 *.format* — reply kode, dirapikan otomatis',
