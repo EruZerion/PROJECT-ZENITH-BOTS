@@ -170,7 +170,10 @@ const menu = async (ctx) => {
   // Jumlah persona diambil dari aiService supaya menu tidak pernah
   // salah lagi kalau persona ditambah atau dikurangi.
   const personaCats = Object.entries(aiPERSONA_CATS)
-    .map(([k, c]) => c.emoji + ' ' + k + ' (' + aiPersonas(c).length + ')')
+  // PENTING: teruskan KEY (string), bukan objek kategori.
+  // Kalau objek yang dikirim, listPersonas() mengabaikannya dan
+  // semua kategori ikut keluar angka total (mis. 139).
+    .map(([k, c]) => c.emoji + ' ' + k + ' (' + aiPersonas(k).length + ')')
     .join(' · ');
   const personaNote = geminiOn
     ? '🤖 _Gemini AI Studio aktif_\n_🎭 Persona: ' + personaCats + '_\n_Log chat grup: RAM, 3 jam, hanya untuk .rekap_'
@@ -283,10 +286,15 @@ const menu = async (ctx) => {
     {
       title: '🤖 *AI LAB*',
       hint: 'Reply pesan dengan .sum / .format kalau mau langsung dapat hasil.',
-      note: '🤖 _Gemini AI Studio aktif_\n_🎭 30 persona: umum · anime · game · ori_\n_Lihat detail: `.aimode`_',
+      note: (geminiOn ? 'U0001F916 _Gemini AI Studio aktif_\n' : '')
+        + '_🎭 ' + aiPersonaTotal + ' persona: ' + personaCats + '_\n'
+        + '_Lihat detail: `.aimode`_',
       items: [
         '💬 *.ai* / *.ask* <teks> — chat AI',
         '🎭 *.aimode* <mode> — ganti persona (' + aiPersonaTotal + ' mode)',
+        '🥺️ *.panggil* <nama> — nama panggilan buat persona relasi',
+        '📚 *.ingat* <catatan> — simpan catatan yg dia ingat',
+        '🧹 *.lupa* — hapus semua catatan persona relasi ini',
         '📝 *.sum* / *.rekap* [n] — ringkas chat grup',
         '🎙️ *.transcribe* / *.stt* — reply voice note, jadi teks',
         '📄 *.format* — reply kode, dirapikan otomatis',

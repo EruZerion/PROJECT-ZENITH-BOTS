@@ -221,15 +221,17 @@ function moodPrompt(current, personaCat = 'anime') {
     tone = 'semangat dan bersemangat, boleh agak heboh';
   } else if (mood === 'kesal') {
     tone = 'sedikit kesal dan jutek, tapi TIDAK galak dan jangan balas dendam';
-    length = 'Lebih singkat dari biasanya, jangan panjang-panjang.';
+    // "Jangan panjang-panjang", bukan "maksimal N kalimat":
+    // yang kedua bertabrakan dengan gaya persona yang cerewet.
+    length = 'Lebih singkat dari biasanya. Jangan dipanjang-panjang.';
   } else if (mood === 'bosan') {
     tone = 'lelah dan sedikit bosan';
-    length = 'Lebih singkat, jangan dipaksakan panjang.';
+    length = 'Lebih singkat dan santai, jangan dipaksakan panjang.';
   } else if (mood === 'sedih') {
     tone = 'lebih lembut dan empatik';
   } else if (mood === 'capek') {
     tone = 'lelah, boleh ngomong pelan dan singkat';
-    length = 'Lebih singkat dari biasanya.';
+    length = 'Lebih singkat dari biasanya, tapi tetap hangat.';
   }
 
   return { mood, label: MOODS[mood].label, emoji: MOODS[mood].emoji, tone, length };

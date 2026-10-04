@@ -727,7 +727,11 @@ async function generatePersonaResponse(ctxObj = {}, opts = {}) {
     personaKey: resolved,
     userName,
     userFacts: ctx.facts,
-    recentTurns: memory.recentTurns(state, jid, 4),
+    /* Riwayat DIBATAS per persona (lihat recentTurns). Tanpa
+     * filter ini, gaya persona komunitas bocor ke persona anime:
+     * Emilia sempat ikut bilang "rek", "koboi fesnuk", "King Amba"
+     * karena riwayat Kang Goreng masih nempel di prompt-nya. */
+    recentTurns: memory.recentTurns(state, jid, 4, resolved),
     isGroup: Boolean(ctxObj.isGroup),
     mood,
     lore,
@@ -748,7 +752,9 @@ async function generatePersonaResponse(ctxObj = {}, opts = {}) {
   const style = typingStyle({ key: resolved, gender: persona.gender, cat: persona.cat });
   const typed = applyTyping(text, style, opts.seed);
 
-  memory.pushTurn(state, jid, message, typed.text);
+  /* `resolved` ikut disimpan supaya riwayat tiap persona tidak saling
+   * bercampur saat user ganti-ganti mode. */
+  memory.pushTurn(state, jid, message, typed.text, resolved);
   memory.addFacts(state, jid, memory.extractFacts(message));
 
   // Field time dipakai command kalau mau menampilkan jam di footer.

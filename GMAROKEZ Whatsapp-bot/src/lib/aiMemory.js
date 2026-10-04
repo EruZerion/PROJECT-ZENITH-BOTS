@@ -166,12 +166,17 @@ function addFacts(state, jid, facts) {
  * Dipakai sebagai sliding window supaya persona ingatapa yang
  * baru saja dibahas.
  */
-function pushTurn(state, jid, userText, botText) {
+function pushTurn(state, jid, userText, botText, personaKey) {
   const b = bucket(state, jid);
   b.chats.push({
     u: String(userText || '').slice(0, 300),
     a: String(botText || '').slice(0, 300),
     t: Date.now(),
+    /* Persona yang dipakai saat giliran ini. Dipakai recentTurns()
+     * untuk TIDAK menyodorkan riwayat persona lain — tanpa ini,
+     * Emilia ikut ngomong "rek/koboi/Amba" karena riwayat Kang
+     * Goreng masih nempel di prompt-nya. */
+    p: String(personaKey || ''),
   });
   if (b.chats.length > MAX_CHATS) {
     b.chats.splice(0, b.chats.length - MAX_CHATS);
@@ -180,9 +185,27 @@ function pushTurn(state, jid, userText, botText) {
   state.save();
 }
 
-/** N terakhir (default semua). */
-function recentTurns(state, jid, n = MAX_CHATS) {
-  return bucket(state, jid).chats.slice(-Math.max(0, n));
+/**
+ * N terakhir (default semua).
+ *
+ * Kalau `personaKey` diisi, giliran yang tercatat untuk persona LAIN
+ * dibuang. Ini yang mencegah kebocoran gaya bicara: riwayat "Waduh
+ * rek! koboi fesnuk..." dari Kang Goreng tidak boleh ikut masuk
+ * prompt Emilia, karena model meniru gaya dari riwayat, bukan dari
+ * system prompt.
+ *
+ * Turn lama (sebelum kolom `p` ada) tetap ikut dipakai supaya
+ * riwayat user tidak hilang total.
+ *
+ * PENTING: kalau hasilnya kosong, itu dikembalikan apa adanya.
+ * Jangan fallback ke `all` -- justru itu yang membocorkan riwayat
+ * persona lain ke persona yang baru dipakai.
+ */
+function recentTurns(state, jid, n = MAX_CHATS, personaKey) {
+  const all = bucket(state, jid).chats.slice(-Math.max(0, n));
+  if (!personaKey) return all;
+
+  return all.filter((c) => !c.p || c.p === personaKey);
 }
 
 /** Ingat persona terakhir yang dipakai user ini (untuk sapaan). */

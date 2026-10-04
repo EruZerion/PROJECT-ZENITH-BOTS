@@ -46,7 +46,17 @@ const CYR_ARAB = /[\u0400-\u04FF\u0600-\u06FF]/;
 
 /* Karakter yang memang dipakai: box-art menu dan test data
  * bahasa Jepang. Tidak dianggap rusak. */
-const ALLOWED = /[\u2500-\u257F\u3014\u3015\uFF08\uFF09\u30A0-\u30FF\u4E00-\u9FFF\u30FC]/;
+/*
+ * ALLOWED diperluas untuk glyph kaomoji. Persona cewe memakai
+ * kaomoji tradisional (❁´◡❁ / (*/ω＼*) / (；′⌒)), dan bentuk
+ * itu memang memakai tanda fullwidth. Tanpa pengecualian ini
+ * guard akan salah menandai data persona sebagai karakter asing.
+ */
+const ALLOWED = /[\u2500-\u257F\u3014\u3015\uFF08\uFF09
+\u30A0-\u30FF\u4E00-\u9FFF\u30FC
+\uFF01-\uFF60\uFF5E\uFF3D\uFF3F\uFF5B\uFF5D
+\u2010-\u2027\u25A0-\u25FF\u2600-\u26FF\u2B00-\u2BFF
+\u3000-\u303F\uFF61-\uFF9F]/;
 
 /* Token sisa penulisan yang tidak mungkin muncul di kode ini. */
 const JUNK = [

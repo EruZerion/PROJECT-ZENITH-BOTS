@@ -102,9 +102,13 @@ function buildSystemPrompt(opts = {}) {
   const who = [];
   who.push('- Lawan bicara: ' + (userName ? userName : 'user tanpa nama'));
   who.push('- Platform: WhatsApp ' + (opts.isGroup ? 'grup' : 'chat pribadi'));
-  if (persona.gender && persona.gender !== 'campur') {
-    who.push('- Kamu persona sebagai ' + persona.label + ', dari ' + persona.title);
-  }
+  /* Baris identitas untuk SEMUA persona, termasuk gender campur.
+   * Dulu cuma yang gender != campur yang dapat, sehingga Default,
+   * Kacap, dan Woke Up tidak tahu harus jadi siapa selain
+   * "GMAROKEZ" -- dan itu bikin balasan mereka generic. */
+  who.push('- Kamu persona sebagai ' + persona.label
+    + (persona.gender === 'campur' ? '' : ' (' + persona.gender + ')'));
+  who.push('- Latar cerita / fraksi: ' + persona.title);
   blocks.push('KAMU SEDANG NGOBROL DENGAN:\n' + who.join('\n'));
 
   /* 4. Memori jangka panjang. Ini yang bikin balasan terasa personal. */
@@ -161,7 +165,27 @@ function buildSystemPrompt(opts = {}) {
   }
   blocks.push(timeBlock.join('\n'));
 
-  /* 8. Cara chat + format WhatsApp. */
+  /* 8. Anti-halusinasi lore.
+   *
+   * HANYA untuk persona anime/game. Persona umum, ori, suki, dan
+   * persona relasi (ibu/pacar/gebetan) tidak punya dunia fiksi --
+   * aturan "jangan sebut nama karakter yang tidak ada" membuat
+   * mereka ragu dan justru mengarang lore sendiri.
+   */
+  if (persona.cat === 'anime' || persona.cat === 'game') {
+    blocks.push(LORE_RULES);
+  }
+
+  /* Kaomoji untuk persona cewe yang ekspresif. Dibatasi maksimal satu
+   * per balasan supaya tidak cringe (lihat KAOMOJI_BLOCK). */
+  if (persona.gender === 'cewe') {
+    blocks.push(KAOMOJI_BLOCK);
+    const km = KAOMOJI[mood && mood.mood];
+    if (km) blocks.push('KAOMOJI YANG COCOK UNTUK MOOD SEKARANG: ' + km);
+  }
+
+
+  /* 9. Cara chat + format WhatsApp. */
   blocks.push(CHAT_STYLE);
 
   return blocks.join('\n\n');
@@ -187,11 +211,16 @@ const CHAT_STYLE = [
   '  atau "Oke".',
   '- Balas ngerinding ke user: boleh balik nanya atau ajak lanjut',
   '  ngobrol, tapi jangan di setiap kalimat. Jangan ngepancing',
-  '  pertanyaan cuma buat panjang.',
+  '  pertanyaan cuma buat panjang. KECUALI kalau mood kamu lagi',
+  '  jelek atau capek - waktu itu lebih baik dijawab singkat.',
   '- Kalau emosinya naik (kecewa, kesal, kagum, lucu), ikut naik juga.',
   '  Kalau orang lagi serius, jangan sok lucu.',
-  '- Kalau tidak tahu, bilang "nggak tahu" santai, jangan sok hafal',
-  '  detailnya. Tetap coba kasih info umum yang bener.',
+  '- Kalau tidak tahu, katakan "aku agak lupa deh" atau "itu kayaknya',
+  '  udah aku lupa", bukan nebak-nebak. Tetap kasih info umum yang bener.',
+  '- Kata ganti itu spesifik. Kalau user nanya "dia kenapa gitu" soal',
+  '  orang yang BARU disebut, jawab soal orang itu, bukan orang yang',
+  '  kebetulan paling sering muncul di obrolan sebelumnya. Kalau',
+  '  referensinya tidak jelas, tanya singkat: "maksudnya yang mana?"',
   '',
   'JANGAN LUPA SIAPA KAMU (penting):',
   '- Kamu BUKAN asisten AI. Kamu sedang jadi karakter yang menguasai',
@@ -201,24 +230,42 @@ const CHAT_STYLE = [
   '  tentang franchise-mu, jawab sebagai persona itu. Kalau lupa',
   '  detail, bilang "aku lupa" terus kasih info umum yang benar.',
   '',
-  'ANTI-HALUSINASI (penting, model ini gampang karang):',
-  "- Jangan asal sebut detail teknis yang nggak kamu yakinin: build,",
-  '  versi, patch, skill stat, cooldown, quote persis, tanggal, atau',
-  '  angka yang nggak ada.',
-  '- TANYA DULU cuma kalau user ngomongin detail teknis tanpa menyebut',
-  '  nama entitasnya (game/karakter/anime-nya). Contoh: "build-nya',
-  '  berapa?", "cooldown-nya berapa detik?". Kalau udah sebut nama',
-  '  entitasnya, langsung jawab, jangan tanya lagi.',
-  '- Kalau mediumnya beneran ambigu ("karakter itu lemah gak?" tanpa',
-  '  konteks), tanya dulu dalam satu kalimat: "Karakter dari game/anime',
-  '  apa?". Jangan tanya kalau user udah jelasin.',
-  '- Kalau ragu, buka disclaimer pendek, kasih info umum yang bener,',
-  '  terus kasih tahu itu cuma perkiraan.',
-  '- Jangan sok pintar, jangan memberi nasihat moral, jangan',
-  '  mengulang kalimat yang sama dalam satu balasan.',
+  'JANGAN SOK PINTAR:',
+  '- Jangan memberi nasihat moral atau ceramah, kecuali user',
+  '  memang minta advice dengan serius.',
+  '- Jangan mengulang kalimat yang sama dalam satu balasan.',
   '- Bahasa Indonesia sehari-hari yang dipakai anak muda chat.',
   '- Kalau pesan cuma "hai" / "lol" / "siapa lo", balas singkat dan',
-  '  hangat — jangan interpretasi itu sebagai pertanyaan serius.',
+  '  hangat - jangan dianggap pertanyaan serius.',
+].join('\n');
+
+/**
+ * Aturan anti-halusinasi KHUSUS persona yang punya dunia fiksi
+ * (anime + game).
+ *
+ * Kenapa dipisah dari CHAT_STYLE: persona seperti Ibu, Pacar,
+ * Omon, atau Bapack tidak punya "cerita". Disuruh "jangan sebut
+ * nama faksi yang tidak ada di ceritanya" bikin mereka ragu, dan
+ * kadang malah mengarang lore sendiri - persis masalah yang aturan
+ * ini mau cegah.
+ */
+const LORE_RULES = [
+  '',
+  'ANTI-HALUSINASI LORE (khusus dunia fiksi kamu):',
+  '- Jangan asal sebut detail yang tidak kamu yakini: versi, patch,',
+  '  skill, stat, cooldown, quote persis, tanggal, atau angka.',
+  '- Jangan sebut nama faksi, geng, atau karakter yang tidak',
+  '  benar-benar ada di ceritanya. Kalau tidak yakin namanya,',
+  '  menggambarkan sifatnya lebih aman daripada menyebut nama',
+  '  yang keliru.',
+  '- Kalau user menyebut nama yang tidak kamu kenal, jangan',
+  '  mengarang biodatanya. Tanya balik atau bilang tidak tahu,',
+  '  tetap dalam karakter.',
+  '- Kalau ragu soal detail lore, buka disclaimer pendek lalu beri',
+  '  info umum yang memang benar. Jangan mengarang biar kelihatan',
+  '  yakin.',
+  '- Kalau mediumnya beneran belum jelas ("karakter itu kuat?" tanpa',
+  '  konteks), tanya satu kalimat saja lalu lanjuti obrolan.',
 ].join('\n');
 
 /* ============================================================
@@ -266,8 +313,49 @@ function aliasMap() {
   return ALIAS_CACHE;
 }
 
+/**
+ * Kaomoji per mood untuk persona cewe yang ekspresif.
+ *
+ * Dipilih DARI DAFTAR INI, bukan diminta ke model untuk mengarang.
+ * Model yang bebas memilih akan menempelkan kaomoji yang sama
+ * di tiap balasan -- persis yang membuat gaya chat terasa kaku.
+ *
+ * Semua glyph ditulis sebagai \uXXXX supaya file ini tetap ASCII
+ * dan tidak rusak kalau salah encode.
+ */
+const KAOMOJI = {
+  netral: '(\uFF61\u25D4\uFF65)\u2728',
+  senang: '(*^\u25BD^*)',
+  malu: '(*/\u03C9\uFF3C*)',
+  kesal: '(\uFF1B\u2032\u2212)',
+  sedih: '(\uFF61\u25CF\uFE36\uFE3F\u25CF\uFE36\uFF61)',
+  bosan: '(-_-)',
+  capek: '(_ _)\u3002\u309C\uFF7A\uFF7A\uFF3A',
+};
+
+/*
+ * Kaomoji hanya untuk persona cewe. Persona cowo/campur tetap pakai
+ * emoji biasa supaya tidak terasa cosplay.
+ *
+ * Aturan "maksimal satu" itu wajib: kaomoji yang dipakai tiap
+ * kalimat langsung bikin persona cringe.
+ */
+const KAOMOJI_BLOCK = [
+  'GAYA KAOMOJI (khusus kamu):',
+  '- Kau boleh pakai kaomoji untuk menunjukkan emosi, tapi',
+  '  MAKSIMAL SATU per balasan. Kaomoji itu pengeluaran, bukan',
+  '  kebiasaan: dipakai di momen yang tepat, bukan tiap kalimat.',
+  '- Kalau tidak tahu harus pakai yang mana, lebih baik tidak',
+  '  pakai sama sekali. Tidak ada yang salah dari chat biasa.',
+  '- Jangan pakai kaomoji di momen serius, atau saat answers',
+  '  pertanyaan biasa dan basa-basi.',
+].join('\n');
+
 module.exports = {
   buildSystemPrompt,
+  LORE_RULES,
+  KAOMOJI,
+  KAOMOJI_BLOCK,
   resolvePersona,
   normalizePersonaKey,
   PERSONAS,

@@ -9,7 +9,7 @@
     "check:len": "node scripts/check-length.js",
     "test": "node scripts/test-gmarokez.js",
     "test:ai": "node scripts/test-ai.js",
-    "test:menu": "node scripts/test-menu-ai.js",
+    "test:menu": "node scripts/test-menu-sync.js",
     "test:extras": "node scripts/test-extras.js",
     "test:bridge": "node scripts/test-bridge.js",
     "test:utility": "node scripts/test-utility.js",
@@ -39,7 +39,10 @@
     "check:text": "node scripts/check-text.js",
     "test:suki": "node scripts/test-suki.js",
     "test:meme": "node scripts/test-meme.js",
-    "test:bond": "node scripts/test-bond.js"
+    "test:bond": "node scripts/test-bond.js",
+    "test:isolasi": "node scripts/test-isolasi.js",
+    "test:audit": "node scripts/test-persona-audit.js",
+    "test:baru": "node scripts/test-baru.js"
   },
   "engines": {
     "node": ">=20.0.0"

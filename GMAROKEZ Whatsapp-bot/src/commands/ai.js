@@ -82,6 +82,24 @@ function parseTargets(ctx) {
  *  1. .ai / .ask — chat bebas dengan persona aktif
  * ============================================================ */
 
+/* Status "sedang mikir" yang nyambung sama persona aktif.
+ *
+ * Dulu header selalu "Berpendidikan Tinggi", apa pun persona-nya.
+ * Emilia jadi keliatan kaku dan minta maaf terus. Sekarang tiap
+ * kategori punya kalimat sendiri yang pendek dan wajar. */
+const TYPING_STATUS = {
+  anime: 'Sedang mikir…',
+  game: 'Lagi ngitung konsekuensinya…',
+  suki: 'Lagi scroll timeline…',
+  ori: 'Lagi mikir…',
+  umum: 'Sebentar, mikir dulu…',
+};
+
+function typingStatus(ctx) {
+  const p = ai.PERSONAS[personaKey(ctx)];
+  return TYPING_STATUS[(p && p.cat) || 'umum'] || TYPING_STATUS.umum;
+}
+
 async function aiChat(ctx) {
   try {
     const prompt = (ctx.rawArgs || []).join(' ').trim();
@@ -97,7 +115,7 @@ async function aiChat(ctx) {
       return ctx.reply(ai.ask('x', 'y').message);
     }
 
-    await ctx.reply('🤖 *Berpendidikan Tinggi…*');
+    await ctx.reply('🤖 ' + typingStatus(ctx));
 
     // Jalur utama: persona + identitas user + memori jangka panjang +
     // obrolan terakhir + mood + jam. Ini yang bikin bot ingat siapa
@@ -123,8 +141,15 @@ async function aiChat(ctx) {
     await sendBubbles(ctx, res);
 
   } catch (err) {
-    console.error('[ai] error:', err.message);
-    await ctx.reply(`❌ Error: ${err.message}`);
+    /* Detail error hanya masuk log server. Yang dikirim ke user
+     * kalimat umum: bocornya pesan error internal (mis. "Assignment
+     * to constant variable") bikin karakter jadi Ngawur dan mengarang
+     * penjelasan. */
+    console.error('[ai] error:', err && err.stack ? err.stack : err);
+    await ctx.reply(
+      'Lagi mikir\u2026\n'
+      + 'Maaf, keputusannya belum ketemu. Coba ulangi sekali lagi ya.'
+    );
   }
 }
 
@@ -372,7 +397,7 @@ async function aimodeCmd(ctx) {
     );
   } catch (err) {
     console.error('[aimode] error:', err.message);
-    await ctx.reply('❌ Error: ' + err.message);
+    await ctx.reply('❌ Gagal. Coba ulangi sebentar lagi ya.');
   }
 }
 
@@ -444,7 +469,7 @@ async function rekapCmd(ctx) {
     );
   } catch (err) {
     console.error('[rekap] error:', err.message);
-    await ctx.reply(`❌ Error: ${err.message}`);
+    await ctx.reply('❌ Gagal. Coba ulangi sebentar lagi ya.');
   }
 }
 
@@ -530,8 +555,8 @@ async function sidangCmd(ctx) {
       ].join('\n')
     );
   } catch (err) {
-    console.error('[sidang] error:', err.message);
-    await ctx.reply(`❌ Error: ${err.message}`);
+    console.error('[sidang] error:', err && err.stack ? err.stack : err);
+    await ctx.reply('❌ Gagal. Coba ulangi sebentar lagi ya.');
   }
 }
 
@@ -569,7 +594,7 @@ async function translateCmd(ctx) {
     await ctx.reply(`🌐 ${res.text}\n\n_${res.engine}_`);
   } catch (err) {
     console.error('[translate] error:', err.message);
-    await ctx.reply(`❌ Error: ${err.message}`);
+    await ctx.reply('❌ Gagal. Coba ulangi sebentar lagi ya.');
   }
 }
 
@@ -635,7 +660,7 @@ async function cekhaluCmd(ctx) {
     );
   } catch (err) {
     console.error('[cekhalu] error:', err.message);
-    await ctx.reply(`❌ Error: ${err.message}`);
+    await ctx.reply('❌ Gagal. Coba ulangi sebentar lagi ya.');
   }
 }
 
@@ -728,8 +753,8 @@ async function panggilCmd(ctx) {
       + '`.lupa` - hapus semuanya untuk ' + nama,
     );
   } catch (err) {
-    console.error('[panggil] error:', err.message);
-    await ctx.reply('❌ Error: ' + err.message);
+    console.error('[panggil] error:', err && err.stack ? err.stack : err);
+    await ctx.reply('❌ Gagal. Coba ulangi sebentar lagi ya.');
   }
 }
 
