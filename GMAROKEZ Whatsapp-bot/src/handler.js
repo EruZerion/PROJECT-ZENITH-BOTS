@@ -3,6 +3,7 @@
 const state = require('./lib/state');
 const profile = require('./lib/userProfile');
 const { clip } = require('./lib/format');
+const { safeSend } = require('./lib/safeSend');
 const games = require('./games');
 const commands = require('./commands');
 const ratelimit = require('./lib/ratelimit');
@@ -106,11 +107,15 @@ const user = profil.user;
     endSession: () => state.clearGameTimer(`t:${jid}`),
     setTimer: (key, fn, ms) => state.setGameTimer(`t:${jid}:${key}`, fn, ms),
     clearTimer: (key) => state.clearGameTimer(`t:${jid}:${key}`),
-    reply: (content, options = {}) => sock.sendMessage(jid, { text: clip(content), ...options }),
+    /* Semua balasan lewat safeSend: kalau chat-nya menutup / bot
+     * dikeluarkan / grup membatasi admin, error 403 tidak lagi
+     * naik jadi unhandledRejection dan tidak menggagalkan command
+     * yang sedang jalan. Lihat src/lib/safeSend.js. */
+    reply: (content, options = {}) => safeSend(sock, jid, { text: clip(content), ...options }),
     replyQuote: (content) =>
-      sock.sendMessage(jid, { text: clip(content), contextInfo: { quotedMessage: msg } }),
+      safeSend(sock, jid, { text: clip(content), contextInfo: { quotedMessage: msg } }),
     replyTo: (target, content) =>
-      sock.sendMessage(jid, {
+      safeSend(sock, jid, {
         text: clip(typeof content === 'string' ? `@${target.replace(/@.*$/, '')} ${content}` : content),
         mentions: [target],
       }),

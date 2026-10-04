@@ -24,6 +24,7 @@ const qrcode = require('qrcode-terminal');
 
 const { handleMessage } = require('./src/handler');
 const state = require('./src/lib/state');
+const { safeSend, sendText } = require('./src/lib/safeSend');
 const { TtlMapCache, MessageStore, SessionRepair } = require('./src/lib/waSession');
 // (3) buffer chat grup 3 jam, hanya di RAM — untuk fitur .rekap / .sidang / .cekhalu
 const chatHistory = require('./src/lib/chatHistory');
@@ -78,6 +79,20 @@ let errorCount = 0;
 const MAX_LOGGED = 20; // batasi spam log
 
 function logCrash(kind, err) {
+  // Error "chat ditutup" (403/404/410) itu normal, bukan bug: bot
+  // dikeluarkan / bukan admin di grup terbatas / chat ditutup owner.
+  // Ini TIDAK boleh memenuhi log — safeSend sudah menanganinya di
+  // lapisan pemanggil, tapi pemanggil yang lupa try/catch akan
+  // tetap muncul sebagai unhandledRejection.
+  const msg = String((err && err.message) || err || '');
+  if (/\b(403|404|410)\b|forbidden|not[-_ ]?authoriz|item[-_ ]?not[-_ ]?found|\bgone\b|method not allowed/i.test(msg)) {
+    errorCount += 1;
+    if (errorCount <= MAX_LOGGED) {
+      console.warn(`[${kind}] diabaikan (chat ditutup/tidak boleh kirim):`, msg);
+    }
+    return;
+  }
+
   errorCount += 1;
   if (errorCount <= MAX_LOGGED) {
     console.error(`[${kind}]`, err && err.stack ? err.stack : err);
@@ -209,10 +224,12 @@ async function start() {
           const chat = msg.key.remoteJid;
           if (sender && groupTools._getAfkKey(sender, chat)) {
             groupTools._clearAfkKey(sender, chat);
-            await sock.sendMessage(chat, {
-              text: '\u{1F44B} Selamat datang kembali! Status AFK kamu sudah dilepas.',
-              mentions: [sender],
-            });
+            await sendText(
+              sock,
+              chat,
+              '\u{1F44B} Selamat datang kembali! Status AFK kamu sudah dilepas.',
+              { mentions: [sender] }
+            );
           }
         } catch (_) {}
 
@@ -231,7 +248,7 @@ async function start() {
                   + '* sedang AFK'
                   + (afk.reason ? '\nAlasan: _' + afk.reason + '_' : '')
                   + '\nSejak: ' + groupTools._sinceText(afk.since);
-                await sock.sendMessage(chat, { text: txt, mentions: [target] });
+                await sendText(sock, chat, txt, { mentions: [target] });
                 break;
               }
             }
@@ -266,10 +283,19 @@ async function start() {
     } catch (err) {
       console.warn('[welcomer] error:', err.message);
     }
+    // Sapaan bawaan hanya bila .welcomer belum punya template sendiri.
+    // Kalau template di-set, handleParticipantUpdate di atas yang bicara —
+    // kalau tidak dicek di sini, member baru dapat dua sapaan.
     if (ev.action === 'add' && ev.participants.length) {
-      await sock.sendMessage(ev.id, {
-        text: `👋 Selamat datang, *${ev.participants[0].split('@')[0]}*!\nKetik *help* untuk melihat 20 game yang tersedia 🎮`,
-      });
+      const g = state.getGroup(ev.id);
+      if (!g.welcomerOn) {
+        await sendText(
+          sock,
+          ev.id,
+          `👋 Selamat datang, *${ev.participants[0].split('@')[0]}*!\n`
+          + 'Ketik *help* untuk melihat 20 game yang tersedia 🎮'
+        );
+      }
     }
   });
 

@@ -50,6 +50,55 @@ salah satu atau kedua bot dicatat di sini agar mudah ditelusuri.
 
 ---
 
+## [v1.6.1] - 2026-10-04 - Fix `forbidden` (403) Saat Kirim Pesan
+
+Bot sempat spam `unhandledRejection: Error: forbidden` tiap kali mencoba
+kirim pesan ke grup yang tidak boleh dia kirimi. Bot tetap hidup, tapi log
+penuh dan fitur seperti `.welcomer` diam-diam mati.
+
+**Added**
+- `src/lib/safeSend.js` - pembungkus `sock.sendMessage` yang TIDAK PERNAH
+  melempar exception:
+  - error **permanen** (`403 forbidden`, `404 item-not-found`, `410 gone`,
+    `not-authorized`) -> dicatat sekali per JID, lalu JID di-skip selama
+    **10 menit** (bisa direset via `safeSend.reset()`);
+  - error **transien** (timeout, `429`, `socket hang up`) -> dicatat sebagai
+    warning tapi TIDAK memblokir JID, jadi tetap bisa dicoba lagi;
+  - log dibatasi 8 baris/menit supaya tidak membanjiri terminal.
+  - `sendText(sock, jid, text, opts)` - `opts` (mis. `mentions`) disatu ke
+    payload, bukan jadi argumen ketiga `sendMessage`.
+
+**Fixed**
+- `index.js:270` - welcomer memanggil `sock.sendMessage` **tanpa** `try/catch`
+  di dalam async event handler. Inilah sumber `unhandledRejection` yang
+  terlihat di log. Sekarang lewat `sendText`.
+- `.welcomer` kirim sapaan ganda - listener bawaan di `index.js` mengirim
+  sapaan default **tanpa** memeriksa `g.welcomerOn`, padahal
+  `handleParticipantUpdate` sudah mengirim template sendiri. Sekarang
+  sapaan bawaan hanya jalan kalau `.welcomer sapa` belum dipakai.
+- `logCrash()` di `index.js` - error "chat ditutup" kini masuk kategori
+  warning, bukan `console.error` dengan stack trace penuh.
+
+**Changed**
+- `src/handler.js` - `ctx.reply` / `ctx.replyQuote` / `ctx.replyTo` sekarang
+  lewat `safeSend`. Satu titik ini menutup **semua** command sekaligus.
+
+**Verified**
+- `test-safesend.js` (baru, `npm run test:safesend`): **30 lulus, 0 gagal**.
+- Reproduksi crash (50 pesan ke 5 grup yang semuanya 403):
+  `unhandledRejection: 0`, `sendMessage` dipanggil **5x** (bukan 50x).
+- Regresi: gmarokez OK, ai 235 OK, menu-ai 97 OK, protection 70 OK,
+  utility 123 OK, rbac 18 OK, identity 43 OK, admin 82 OK, hooks 149 OK,
+  extras 86 OK, king-handler 18 OK.
+
+> **Catatan.** `forbidden` bukan error kode - itu jawaban WhatsApp saat bot
+> dikeluarkan dari grup, bukan admin di grup yang membatasi pesan, atau
+> chat-nya ditutup owner. Perbaikannya adalah *berhenti mencoba* dengan
+> rapi, bukan memaksa kirim. Kalau log masih muncul, cek di grup itu:
+> sudah promote bot jadi admin?
+
+---
+
 ## [v1.6.0] — 2026-10-03 · Groq GPT-OSS + Persona Waifu + Chat Anti-Kaku
 
 Provider AI diganti ke **Groq `openai/gpt-oss-120b`**, persona bertambah 5

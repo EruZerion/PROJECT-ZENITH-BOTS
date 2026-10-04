@@ -18,6 +18,7 @@
     "test:search": "node scripts/test-search.js",
     "test:hooks": "node scripts/test-hooks.js",
     "test:rbac": "node scripts/test-rbac.js",
+    "test:safesend": "node scripts/test-safesend.js",
     "test:admin": "node scripts/test-admin.js",
     "test:bridge-diag": "node scripts/test-bridge-diag.js",
     "test:bridge:live": "node scripts/test-live-bridge.js",
